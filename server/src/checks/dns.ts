@@ -39,7 +39,7 @@ export type DnsPayload = {
 export type DnsCheckResult = {
   status: 'pass' | 'fail' | 'warn';
   latencyMs: number;
-  payload: Record<string, unknown>;
+  payload: DnsPayload;
 };
 
 // Race a promise against a timeout. Timer is cleared when the promise
@@ -239,6 +239,6 @@ export async function runDnsCheck(hostname: string): Promise<DnsCheckResult> {
   return {
     status,
     latencyMs: Date.now() - started,
-    payload: payload as unknown as Record<string, unknown>,
+    payload,
   };
 }
