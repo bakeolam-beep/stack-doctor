@@ -29,7 +29,7 @@ Three principles govern the design:
 ## Verdict Classes
 
 | Verdict | Meaning | Confidence meaning |
-|---|---|---|
+| --- | --- | --- |
 | `config_issue` | Failure is attributable to the target's own configuration, certificate, DNS records, or application logic | Fraction of independent signals pointing to config |
 | `upstream_outage` | Failure is attributable to a third-party provider (CDN, DNS host, upstream API, origin server) | Fraction of independent signals pointing to upstream |
 | `healthy` | All probes passed; no diagnostic flags | Fraction of probes that passed |
@@ -48,7 +48,7 @@ to look at the config.
 ### Signals captured
 
 | Signal | Normal | Diagnostic meaning | Verdict class |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Per-resolver success/failure** | All 3 public resolvers (Google 8.8.8.8, Cloudflare 1.1.1.1, Quad9 9.9.9.9) succeed | Any resolver fails → propagation or resolver-specific issue | depends on failure type |
 | **Per-resolver response code** | `NOERROR` (0) on all | `NXDOMAIN` (3) → domain doesn't exist or typo; `SERVFAIL` (2) → resolver failure or malformed record; `TIMEOUT` → resolver unreachable | `NXDOMAIN` → config (typo) or domain-unregistered; `SERVFAIL` → upstream (resolver) or config (malformed); `TIMEOUT` → upstream (resolver) or network |
 | **Cross-resolver consensus** | All 3 resolvers return identical A-record sets | Disagreement → propagation in progress (recent DNS change) or partial resolver failure | config (recent change) or upstream (resolver failure) |
@@ -86,7 +86,7 @@ to look at the config.
 ### Signals captured
 
 | Signal | Normal | Diagnostic meaning | Verdict class |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Final status code** | 2xx | 5xx → upstream server error; 4xx → client/config error; 3xx → redirect loop (if >5 hops) | 5xx → upstream; 4xx → config; 3xx×6+ → config |
 | **Redirect chain length** | 0–2 hops | ≥3 hops → unnecessary redirects; ≥5 hops → likely redirect loop or protocol mismatch (http→https→www loop) | config concern; ≥5 → config_issue |
 | **Per-hop redirect status + Location** | 301/302/307/308 | 308 vs 302 matters for method preservation; missing Location → broken redirect | config concern |
@@ -131,7 +131,7 @@ to look at the config.
 ### Signals captured
 
 | Signal | Normal | Diagnostic meaning | Verdict class |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Handshake success** | yes | handshake fail → cert/hostname/protocol issue | config |
 | **Cert valid_to − now** | >30 days | <0 → expired (config); <7 → urgent; <14 → warning (Let's Encrypt renewal window); <30 → mild warning | config |
 | **Cert issuer CN** | Let's Encrypt, DigiCert, Amazon, Google Trust, Cloudflare | self-signed → config (unexpected for public domain); unrecognized CA → could be corporate MITM proxy | config |
@@ -179,7 +179,7 @@ to look at the config.
 ### Signals captured
 
 | Signal | Normal | Diagnostic meaning | Verdict class |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **HSTS presence** | present on HTTPS sites | absent → mild config concern (no forced HTTPS); present with max-age <6 months → mild concern; preload-eligible but not submitted → informational | config |
 | **CSP presence** | present (ideally enforcing, not report-only) | absent → config concern (XSS surface) | config |
 | **X-Content-Type-Options** | `nosniff` | absent → mild config concern | config |
@@ -214,7 +214,7 @@ to look at the config.
 ### Signals captured
 
 | Signal | Normal | Diagnostic meaning | Verdict class |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Upgrade status code** | 101 Switching Protocols | 4xx → auth/route issue (config); 5xx → upstream; no response → firewall/network | 4xx → config; 5xx → upstream; no response → network |
 | **Sec-WebSocket-Accept correctness** | matches SHA-1 of Sec-WebSocket-Key + RFC GUID | mismatch → config (broken server-side handshake) | config |
 | **Subprotocol negotiation** | `Sec-WebSocket-Protocol` matches requested | mismatch → config (protocol negotiation failed) | config |
@@ -251,7 +251,7 @@ verdict is determined by which hypotheses fire.
 ### Config-issue hypotheses
 
 | ID | Trigger condition | Weight |
-|---|---|---|
+| --- | --- | --- |
 | `H_DNS_NXDOMAIN` | All resolvers return NXDOMAIN | High (0.9) |
 | `H_DNS_DISAGREE` | Resolvers disagree on A records | Medium (0.5) |
 | `H_HTTP_4XX_AUTH` | Final status 401 or 403 | High (0.9) |
@@ -266,7 +266,7 @@ verdict is determined by which hypotheses fire.
 ### Upstream-outage hypotheses
 
 | ID | Trigger condition | Weight |
-|---|---|---|
+| --- | --- | --- |
 | `H_DNS_ALL_FAIL` | All resolvers fail (SERVFAIL or TIMEOUT) | High (0.9) |
 | `H_HTTP_5XX` | Final status 5xx | Very high (1.0) |
 | `H_HTTP_TTFB_HIGH` | TTFB >3000ms + 2xx | Low (0.3) |
@@ -275,6 +275,7 @@ verdict is determined by which hypotheses fire.
 | `H_WS_NO_RESPONSE` | 5s timeout, no response | Medium (0.5, ambiguous — see above) |
 
 ### Confidence scoring
+
 config_weight = sum of triggered config hypotheses' weights
 upstream_weight = sum of triggered upstream hypotheses' weights
 total = config_weight + upstream_weight
