@@ -1,185 +1,164 @@
-import { Resolver } from 'node:dns/promises';
+import type { DnsCheckResult, DnsHypothesis, ResolverReport, ResolverStatus } from './dns-types.js';
 
-// Source: docs/diagnostics-design.md § "DNS Layer" — "Resolver set
-// (8.8.8.8, 1.1.1.1, 9.9.9.9) — globally distributed, no single
-// provider bias. Source: APNIC/Cloudflare/Quad9 public resolvers."
-const PUBLIC_RESOLVERS = ['8.8.8.8', '1.1.1.1', '9.9.9.9'] as const;
+// Re-export types so existing imports from './dns.js' continue to work.
+export type {
+  ResolverStatus,
+  ResolverReport,
+  DnsHypothesis,
+  DnsPayload,
+  DnsCheckResult,
+} from './dns-types.js';
 
-// Source: docs/diagnostics-design.md § "DNS Layer" — "Timeout 5000ms
-// per resolver — 10× p95 Cloudflare 1.1.1.1 latency."
+// Source: docs/diagnostics-design.md § "DNS Layer" — three independent
+// provider resolvers, triangulated. Transport is JSON DoH over HTTPS
+// instead of raw UDP 53 (see transport note in the doc).
+const DOH_PROVIDERS = [
+  { name: 'google', baseUrl: 'https://dns.google/resolve' },
+  { name: 'cloudflare', baseUrl: 'https://cloudflare-dns.com/dns-query' },
+  { name: 'adguard-unfiltered', baseUrl: 'https://unfiltered.adguard-dns.com/resolve' },
+] as const;
+
+// Source: docs/diagnostics-design.md § "DNS Layer" — 5000ms per resolver.
 const TIMEOUT_MS = 5000;
 
-export type ResolverStatus = 'ok' | 'nxdomain' | 'servfail' | 'timeout' | 'error';
+const DNS_TYPE_A = 1;
+const DNS_TYPE_AAAA = 28;
+const DNS_TYPE_CNAME = 5;
 
-export type ResolverReport = {
-  server: string;
-  status: ResolverStatus;
-  a: string[];
-  aaaa: string[];
-  ttlSeconds: number | null;
-  cnameChain: string[];
-  latencyMs: number;
-  error?: string;
+type DohAnswer = {
+  name: string;
+  type: number;
+  TTL: number;
+  data: string;
 };
 
-export type DnsHypothesis =
-  | 'H_DNS_NXDOMAIN'
-  | 'H_DNS_ALL_FAIL'
-  | 'H_DNS_DISAGREE';
+type FetchOutcome =
+  | { kind: 'success'; status: number; answers: DohAnswer[] }
+  | { kind: 'timeout' }
+  | { kind: 'error'; message: string };
 
-export type DnsPayload = {
-  hostname: string;
-  resolvers: ResolverReport[];
-  consensus: boolean;
-  aCount: number;
-  aaaaPresent: boolean;
-  hypotheses: DnsHypothesis[];
-};
+async function queryDoh(
+  provider: { name: string; baseUrl: string },
+  hostname: string,
+  typeCode: number
+): Promise<FetchOutcome> {
+  const url = `${provider.baseUrl}?name=${encodeURIComponent(hostname)}&type=${typeCode}`;
 
-export type DnsCheckResult = {
-  status: 'pass' | 'fail' | 'warn';
-  latencyMs: number;
-  payload: DnsPayload;
-};
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/dns-json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
 
-// Race a promise against a timeout. Timer is cleared when the promise
-// settles, so no dangling timers leak when the resolver responds fast.
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`timeout after ${ms}ms`)),
-      ms
-    );
-    promise.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      }
-    );
-  });
-}
+    if (!response.ok) {
+      return { kind: 'error', message: `HTTP ${response.status}` };
+    }
 
-// Map a dns.promises error to a resolver status per the diagnostics
-// design. dns.promises errors have a `.code` property (e.g. 'ENOTFOUND'
-// for NXDOMAIN, 'ENODATA' for NODATA, 'ESERVFAIL' for SERVFAIL).
-function classifyDnsError(err: unknown): {
-  status: ResolverStatus;
-  message: string;
-} {
-  const e = err as { code?: string; message?: string } | undefined;
-  const code = e?.code ?? '';
-  const message = e?.message ?? String(err);
+    const json = (await response.json()) as {
+      Status: number;
+      Answer?: DohAnswer[];
+    };
 
-  if (message.startsWith('timeout after')) {
-    return { status: 'timeout', message };
+    return {
+      kind: 'success',
+      status: json.Status,
+      answers: json.Answer ?? [],
+    };
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.name === 'TimeoutError' || err.name === 'AbortError')
+    ) {
+      return { kind: 'timeout' };
+    }
+    return {
+      kind: 'error',
+      message: err instanceof Error ? err.message : String(err),
+    };
   }
-  if (code === 'ENOTFOUND' || code === 'NXDOMAIN') {
-    return { status: 'nxdomain', message };
-  }
-  if (code === 'ENODATA') {
-    // ENODATA means "no records of this type" — for A lookup this is a
-    // valid domain with no A record. The doc says this is a rare
-    // intentional NODATA case and is not one of the three hypotheses;
-    // surface it as 'error' so the resolver's record set is empty but
-    // the resolver itself answered.
-    return { status: 'error', message };
-  }
-  if (code === 'ESERVFAIL' || code === 'SERVFAIL') {
-    return { status: 'servfail', message };
-  }
-  return { status: 'error', message };
 }
 
 async function queryOneResolver(
-  server: string,
+  provider: { name: string; baseUrl: string },
   hostname: string
 ): Promise<ResolverReport> {
-  const resolver = new Resolver();
-  resolver.setServers([server]);
-
   const started = Date.now();
 
-  // Run resolve4, resolve6, and resolveCname in parallel. Each is
-  // individually wrapped so a failure of one does not cancel the others.
-  const [aOutcome, aaaaOutcome, cnameOutcome] = await Promise.allSettled([
-    withTimeout(
-      resolver.resolve4(hostname, { ttl: true }) as Promise<
-        Array<{ address: string; ttl: number }>
-      >,
-      TIMEOUT_MS
-    ),
-    withTimeout(resolver.resolve6(hostname), TIMEOUT_MS),
-    withTimeout(resolver.resolveCname(hostname), TIMEOUT_MS),
+  const [aOutcome, aaaaOutcome, cnameOutcome] = await Promise.all([
+    queryDoh(provider, hostname, DNS_TYPE_A),
+    queryDoh(provider, hostname, DNS_TYPE_AAAA),
+    queryDoh(provider, hostname, DNS_TYPE_CNAME),
   ]);
 
   const latencyMs = Date.now() - started;
 
-  // A-record interpretation drives the resolver-level status. If
-  // resolve4 succeeded, resolver is 'ok' regardless of AAAA or CNAME
-  // errors. If resolve4 failed but resolve6 succeeded, the domain is
-  // IPv6-only — still 'ok' for resolver purposes. Only when both A and
-  // AAAA fail is the resolver considered failed.
-  let a: string[] = [];
-  let ttlSeconds: number | null = null;
-  let aaaa: string[] = [];
-  let cnameChain: string[] = [];
-  let status: ResolverStatus = 'ok';
+  // Classify resolver status. Precedence: NXDOMAIN > SERVFAIL > NOERROR >
+  // network failure. Any NXDOMAIN means the domain does not exist (NXDOMAIN
+  // is domain-level, not record-level). Any SERVFAIL means the resolver had
+  // an internal issue. Any NOERROR means the resolver responded, even if the
+  // answer was NODATA for that record type.
+  const successfulStatuses = [aOutcome, aaaaOutcome, cnameOutcome]
+    .filter((o): o is Extract<FetchOutcome, { kind: 'success' }> => o.kind === 'success')
+    .map((o) => o.status);
+
+  let status: ResolverStatus;
   let errorMessage: string | undefined;
 
-  if (aOutcome.status === 'fulfilled') {
-    const records = aOutcome.value;
-    a = records.map((r) => r.address);
-    if (records.length > 0) {
-      ttlSeconds = Math.min(...records.map((r) => r.ttl));
+  if (successfulStatuses.includes(3)) {
+    status = 'nxdomain';
+  } else if (successfulStatuses.includes(2)) {
+    status = 'servfail';
+  } else if (successfulStatuses.includes(0)) {
+    status = 'ok';
+  } else {
+    const outcomes = [aOutcome, aaaaOutcome, cnameOutcome];
+    const hasTimeout = outcomes.some((o) => o.kind === 'timeout');
+    const firstError = outcomes.find(
+      (o): o is Extract<FetchOutcome, { kind: 'error' }> => o.kind === 'error'
+    );
+    if (hasTimeout) {
+      status = 'timeout';
+      errorMessage = `timeout after ${TIMEOUT_MS}ms`;
+    } else if (firstError) {
+      status = 'error';
+      errorMessage = firstError.message;
+    } else {
+      status = 'error';
+      errorMessage = 'no successful response';
     }
   }
 
-  if (aaaaOutcome.status === 'fulfilled') {
-    aaaa = aaaaOutcome.value;
-  }
-
-  if (cnameOutcome.status === 'fulfilled') {
-    cnameChain = cnameOutcome.value;
-  }
-
-  if (aOutcome.status === 'rejected' && aaaaOutcome.status === 'rejected') {
-    const aErr = classifyDnsError(aOutcome.reason);
-    const aaaaErr = classifyDnsError(aaaaOutcome.reason);
-    // Prefer the more specific classification: nxdomain > servfail >
-    // timeout > error. If A and AAAA disagreed, prefer A's error (the
-    // A-record path is the primary signal for IPv4 client diagnosis).
-    status = aErr.status !== 'error' ? aErr.status : aaaaErr.status;
-    errorMessage = aErr.message;
-  } else if (aOutcome.status === 'rejected') {
-    // AAAA succeeded but A failed — IPv6-only host. Classify as 'ok'
-    // if AAAA has records, else fall through to the A error.
-    if (aaaa.length === 0) {
-      const aErr = classifyDnsError(aOutcome.reason);
-      status = aErr.status;
-      errorMessage = aErr.message;
-    }
-  } else if (aaaaOutcome.status === 'rejected' && a.length === 0) {
-    // A succeeded (possibly empty) and AAAA failed — assume IPv4-only
-    // (very common), not a resolver failure.
-    // No status change.
-  }
+  // Extract record sets from successful queries, filtered by record type.
+  const aRecords =
+    aOutcome.kind === 'success'
+      ? aOutcome.answers.filter((r) => r.type === DNS_TYPE_A)
+      : [];
+  const aaaaRecords =
+    aaaaOutcome.kind === 'success'
+      ? aaaaOutcome.answers.filter((r) => r.type === DNS_TYPE_AAAA)
+      : [];
+  const cnameRecords =
+    cnameOutcome.kind === 'success'
+      ? cnameOutcome.answers.filter((r) => r.type === DNS_TYPE_CNAME)
+      : [];
 
   const report: ResolverReport = {
-    server,
+    server: provider.name,
     status,
-    a: a.slice().sort(),
-    aaaa: aaaa.slice().sort(),
-    ttlSeconds,
-    cnameChain,
+    a: aRecords.map((r) => r.data).sort(),
+    aaaa: aaaaRecords.map((r) => r.data).sort(),
+    ttlSeconds:
+      aRecords.length > 0
+        ? Math.min(...aRecords.map((r) => r.TTL))
+        : null,
+    cnameChain: cnameRecords.map((r) => r.data.replace(/\.$/, '')),
     latencyMs,
   };
+
   if (errorMessage) {
     report.error = errorMessage;
   }
+
   return report;
 }
 
@@ -187,22 +166,20 @@ export async function runDnsCheck(hostname: string): Promise<DnsCheckResult> {
   const started = Date.now();
 
   const resolvers = await Promise.all(
-    PUBLIC_RESOLVERS.map((server) => queryOneResolver(server, hostname))
+    DOH_PROVIDERS.map((provider) => queryOneResolver(provider, hostname))
   );
 
   const successful = resolvers.filter((r) => r.status === 'ok');
   const nxdomainCount = resolvers.filter((r) => r.status === 'nxdomain').length;
 
-  // Consensus: all successful resolvers returned identical A-record
-  // sets. If fewer than 2 succeeded, consensus is not meaningful and is
-  // reported as false (cannot agree on one opinion).
+  // Consensus: all successful resolvers returned identical A-record sets.
+  // Fewer than 2 successes means consensus is not meaningful — report false.
   const consensus =
     successful.length >= 2 &&
     successful.every(
       (r) => JSON.stringify(r.a) === JSON.stringify(successful[0]!.a)
     );
 
-  // Determine status and hypotheses per the diagnostics design.
   const hypotheses: DnsHypothesis[] = [];
   let status: 'pass' | 'fail' | 'warn';
 
@@ -217,8 +194,6 @@ export async function runDnsCheck(hostname: string): Promise<DnsCheckResult> {
     status = 'warn';
     hypotheses.push('H_DNS_DISAGREE');
   } else if (successful.length < resolvers.length) {
-    // Some resolvers failed but consensus among survivors holds.
-    // Not a documented hypothesis, but a warn signal is appropriate.
     status = 'warn';
   } else {
     status = 'pass';
@@ -227,7 +202,7 @@ export async function runDnsCheck(hostname: string): Promise<DnsCheckResult> {
   const aCount = successful[0]?.a.length ?? 0;
   const aaaaPresent = resolvers.some((r) => r.aaaa.length > 0);
 
-  const payload: DnsPayload = {
+  const payload = {
     hostname,
     resolvers,
     consensus,

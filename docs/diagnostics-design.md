@@ -62,8 +62,22 @@ to look at the config.
 
 - **3 resolvers** — industry standard for triangulation. Source: RIPE Atlas
   methodology, DNS-OARC recommendations.
-- **Resolver set (8.8.8.8, 1.1.1.1, 9.9.9.9)** — globally distributed, no
-  single provider bias. Source: APNIC/Cloudflare/Quad9 public resolvers.
+- **Resolver set (Google, Cloudflare, AdGuard Unfiltered)** — globally
+  distributed, no single provider bias. Source: APNIC/Cloudflare/AdGuard
+  public resolvers. **Transport update (Sprint 1, post-implementation):**
+  queries use JSON DoH over HTTPS (`dns.google/resolve`,
+  `cloudflare-dns.com/dns-query`, `unfiltered.adguard-dns.com/resolve`)
+  instead of raw UDP 53. Rationale: many networks — mobile hotspots,
+  corporate firewalls, certain ISPs — silently filter UDP 53 to public
+  resolvers while permitting HTTPS. DoH preserves the three-provider
+  triangulation intent while making the tool usable on restrictive
+  networks, and matches the default DNS behavior of modern browsers
+  (Chrome, Firefox, Safari, Edge). Quad9 was evaluated as a third
+  provider but only serves RFC 8484 binary format over HTTP/2, which
+  would add ~150 lines of transport code for no diagnostic gain.
+  AdGuard Unfiltered is used instead because it serves JSON DoH like
+  the others and performs no ad/tracker filtering — critical for
+  diagnostic accuracy.
 - **Timeout 5000ms per resolver** — 10× p95 Cloudflare 1.1.1.1 latency (see
   Cloudflare Radar). Above 5s the resolver is meaningfully unreachable.
 - **TTL thresholds (60s, 86400s)** — heuristic based on typical blue-green
