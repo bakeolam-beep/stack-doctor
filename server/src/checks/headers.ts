@@ -50,6 +50,7 @@ export function runHeadersCheck(input: {
           header: 'strict-transport-security',
           severity: 'critical',
           present: true,
+          valid: true,
           value: hsts,
           note: `present with max-age ≥ ${HSTS_MIN_MAX_AGE_SECONDS}s (6 months)`,
         });
@@ -58,6 +59,7 @@ export function runHeadersCheck(input: {
           header: 'strict-transport-security',
           severity: 'critical',
           present: true,
+          valid: false,
           value: hsts,
           note: `present but max-age < ${HSTS_MIN_MAX_AGE_SECONDS}s — increase for preload eligibility`,
         });
@@ -66,6 +68,7 @@ export function runHeadersCheck(input: {
           header: 'strict-transport-security',
           severity: 'critical',
           present: true,
+          valid: false,
           value: hsts,
           note: 'present but max-age directive missing or malformed',
         });
@@ -75,6 +78,7 @@ export function runHeadersCheck(input: {
         header: 'strict-transport-security',
         severity: 'critical',
         present: false,
+        valid: false,
         value: null,
         note: 'missing — site can be downgraded to HTTP by MITM attackers',
       });
@@ -89,6 +93,7 @@ export function runHeadersCheck(input: {
       header: 'content-security-policy',
       severity: 'critical',
       present: true,
+      valid: true,
       value: csp,
       note: 'present',
     });
@@ -97,6 +102,7 @@ export function runHeadersCheck(input: {
       header: 'content-security-policy',
       severity: 'critical',
       present: false,
+      valid: false,
       value: null,
       note: 'missing — no XSS mitigation',
     });
@@ -110,6 +116,7 @@ export function runHeadersCheck(input: {
       header: 'x-content-type-options',
       severity: 'recommended',
       present: true,
+      valid: true,
       value: xcto,
       note: 'present with nosniff',
     });
@@ -118,6 +125,7 @@ export function runHeadersCheck(input: {
       header: 'x-content-type-options',
       severity: 'recommended',
       present: true,
+      valid: false,
       value: xcto,
       note: 'present but does not include nosniff',
     });
@@ -126,6 +134,7 @@ export function runHeadersCheck(input: {
       header: 'x-content-type-options',
       severity: 'recommended',
       present: false,
+      valid: false,
       value: null,
       note: 'missing — browsers may MIME-sniff responses',
     });
@@ -140,6 +149,7 @@ export function runHeadersCheck(input: {
       header: 'x-frame-options',
       severity: 'recommended',
       present: true,
+      valid: true,
       value: xfo,
       note: 'present',
     });
@@ -148,6 +158,7 @@ export function runHeadersCheck(input: {
       header: 'x-frame-options',
       severity: 'recommended',
       present: false,
+      valid: true,
       value: null,
       note: 'absent but CSP frame-ancestors directive provides equivalent protection',
     });
@@ -156,6 +167,7 @@ export function runHeadersCheck(input: {
       header: 'x-frame-options',
       severity: 'recommended',
       present: false,
+      valid: false,
       value: null,
       note: 'missing — site can be embedded in third-party frames (clickjacking)',
     });
@@ -170,6 +182,7 @@ export function runHeadersCheck(input: {
       header: 'access-control-allow-origin',
       severity: 'recommended',
       present: true,
+      valid: false,
       value: cors,
       note: 'wildcard with credentials enabled — security bug',
     });
@@ -178,6 +191,7 @@ export function runHeadersCheck(input: {
       header: 'access-control-allow-origin',
       severity: 'informational',
       present: true,
+      valid: true,
       value: cors,
       note: 'present',
     });
@@ -186,6 +200,7 @@ export function runHeadersCheck(input: {
       header: 'access-control-allow-origin',
       severity: 'informational',
       present: false,
+      valid: true,
       value: null,
       note: 'absent — same-origin policy applies',
     });
@@ -204,8 +219,8 @@ export function runHeadersCheck(input: {
   // Status: 'pass' if all critical headers fully present, 'warn' otherwise.
   // Headers never 'fail' — per design doc, missing headers are hardening
   // suggestions, not service failures.
-  const allCriticalPresent = criticalPresent === criticalTotal;
-  const status: 'pass' | 'warn' = allCriticalPresent ? 'pass' : 'warn';
+  const allCriticalValid = critical.every((f) => f.valid);
+  const status: 'pass' | 'warn' = allCriticalValid ? 'pass' : 'warn';
 
   const payload: HeadersPayload = {
     findings,

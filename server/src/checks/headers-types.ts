@@ -6,6 +6,10 @@ export type HeaderFinding = {
   header: string;
   severity: HeaderSeverity;
   present: boolean;
+  // valid = the header is present AND its value meets the quality bar.
+  // present-but-weak (e.g. HSTS max-age=300) has present=true, valid=false.
+  // Status is computed from 'valid', not 'present'.
+  valid: boolean;
   value: string | null;
   note: string;
 };
