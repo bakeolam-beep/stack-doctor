@@ -38,6 +38,24 @@ db.exec(`
     ON check_results(check_id);
 `);
 
+// Idempotent migration: add columns required for SSE replay. Each ALTER
+// runs only if the column does not already exist, so this is safe to run
+// on every startup against both fresh and existing databases.
+const checkColumns = db.prepare('PRAGMA table_info(checks)').all() as Array<{
+  name: string;
+}>;
+const checkColNames = new Set(checkColumns.map((c) => c.name));
+
+if (!checkColNames.has('completed_at')) {
+  db.exec('ALTER TABLE checks ADD COLUMN completed_at INTEGER');
+}
+if (!checkColNames.has('verdict_evidence')) {
+  db.exec('ALTER TABLE checks ADD COLUMN verdict_evidence TEXT');
+}
+if (!checkColNames.has('verdict_hypotheses')) {
+  db.exec('ALTER TABLE checks ADD COLUMN verdict_hypotheses TEXT');
+}
+
 // --- Helpers (synchronous by design — better-sqlite3 is sync) ---
 
 export function insertCheck(id: string, url: string): void {
@@ -70,11 +88,21 @@ export function insertResult(row: {
 export function updateVerdict(
   checkId: string,
   verdict: string,
-  confidence: number
+  confidence: number,
+  evidence: string[] = [],
+  hypotheses: string[] = []
 ): void {
   db.prepare(
-    `UPDATE checks SET verdict = ?, verdict_confidence = ? WHERE id = ?`
-  ).run(verdict, confidence, checkId);
+    `UPDATE checks
+       SET verdict = ?, verdict_confidence = ?, verdict_evidence = ?, verdict_hypotheses = ?
+     WHERE id = ?`
+  ).run(
+    verdict,
+    confidence,
+    JSON.stringify(evidence),
+    JSON.stringify(hypotheses),
+    checkId
+  );
 }
 
 export function getResultsByCheckId(checkId: string): Array<{
@@ -104,6 +132,62 @@ export function getResultsByCheckId(checkId: string): Array<{
     payload: JSON.parse(r.payload) as Record<string, unknown>,
     createdAt: r.created_at,
   }));
+}
+
+export function markCheckComplete(checkId: string): void {
+  db.prepare('UPDATE checks SET completed_at = ? WHERE id = ?').run(
+    Date.now(),
+    checkId
+  );
+}
+
+export function getCheckForReplay(checkId: string):
+  | {
+      id: string;
+      target_url: string;
+      created_at: number;
+      verdict: string | null;
+      verdict_confidence: number | null;
+      verdict_evidence: string[] | null;
+      verdict_hypotheses: string[] | null;
+      completed_at: number | null;
+    }
+  | undefined {
+  const row = db
+    .prepare(
+      `SELECT id, target_url, created_at, verdict, verdict_confidence,
+              verdict_evidence, verdict_hypotheses, completed_at
+       FROM checks WHERE id = ?`
+    )
+    .get(checkId) as
+    | {
+        id: string;
+        target_url: string;
+        created_at: number;
+        verdict: string | null;
+        verdict_confidence: number | null;
+        verdict_evidence: string | null;
+        verdict_hypotheses: string | null;
+        completed_at: number | null;
+      }
+    | undefined;
+
+  if (!row) return undefined;
+
+  return {
+    id: row.id,
+    target_url: row.target_url,
+    created_at: row.created_at,
+    verdict: row.verdict,
+    verdict_confidence: row.verdict_confidence,
+    verdict_evidence: row.verdict_evidence
+      ? (JSON.parse(row.verdict_evidence) as string[])
+      : null,
+    verdict_hypotheses: row.verdict_hypotheses
+      ? (JSON.parse(row.verdict_hypotheses) as string[])
+      : null,
+    completed_at: row.completed_at,
+  };
 }
 
 export default db;

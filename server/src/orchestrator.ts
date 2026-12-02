@@ -1,4 +1,9 @@
-import { insertCheck, insertResult, updateVerdict } from './db.js';
+import {
+  insertCheck,
+  insertResult,
+  updateVerdict,
+  markCheckComplete,
+} from './db.js';
 import { emitCheckEvent } from './event-bus.js';
 import { runDnsCheck } from './checks/dns.js';
 import { runHttpCheck } from './checks/http.js';
@@ -155,7 +160,13 @@ export async function runChecks(checkId: string, url: string): Promise<void> {
     }
     const verdict = classify(classifierInput);
 
-    updateVerdict(checkId, verdict.verdict, verdict.confidence);
+    updateVerdict(
+      checkId,
+      verdict.verdict,
+      verdict.confidence,
+      verdict.evidence,
+      verdict.hypotheses
+    );
     emitCheckEvent({
       type: 'verdict',
       checkId,
@@ -177,6 +188,11 @@ export async function runChecks(checkId: string, url: string): Promise<void> {
       at: Date.now(),
     });
   } finally {
+    // Mark complete in DB BEFORE emitting check_complete. The SSE route's
+    // replay reads completed_at to know whether to close the stream. If
+    // the bus fires check_complete before the DB write lands, a client
+    // reconnecting during that tiny window could hang.
+    markCheckComplete(checkId);
     emitCheckEvent({ type: 'check_complete', checkId, at: Date.now() });
   }
 }
