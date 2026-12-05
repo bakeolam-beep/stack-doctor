@@ -1,0 +1,424 @@
+# Stack Doctor — Frontend Design
+
+> The design contract for the React frontend. Every component and interaction
+> specified here is implementable. Anything not specified here does not exist.
+> If the implementation and this doc disagree, one of them must change.
+
+---
+
+## Purpose
+
+The frontend answers one question: **"What's wrong — and can I see the evidence?"**
+It is a diagnostic terminal, not a dashboard. It loads fast, shows data densely,
+and gets out of the way. A developer opens it at 2am because something is broken,
+pastes a URL, and within 6 seconds has an auditable answer.
+
+---
+
+## Design Principles
+
+1. **Information density is a feature.** Assume the user knows what 5xx, TLS, and NXDOMAIN mean. No tooltips. No explanations of what a probe checks.
+
+2. **Mono for all data.** Every URL, timestamp, ID, hypothesis code, latency, HTTP status, DNS record renders in Geist Mono. Sans is for chrome and headings only. This is the single biggest "feels like a real tool" cue.
+
+3. **Motion communicates arrival, not decoration.** Cards fade in when their result arrives. The verdict slides in when it fires. No bouncing, no floating, no glow that does not correspond to a real event.
+
+4. **Reserve space for the verdict.** The verdict banner has a reserved slot from the moment the first module result arrives. When it appears, nothing else shifts. Skeletons match the exact geometry of the eventual content.
+
+5. **Restraint in color.** One accent (warm cyan) for interactive affordances. Three semantic colors (green/amber/red) for status. Everything else neutrals. No gradients on cards. One subtle radial gradient on the verdict banner only.
+
+6. **Keyboard-first, mouse-second.** `Enter` submits. `⌘/Ctrl+Enter` submits from anywhere. `Esc` clears the current check. `/` focuses the input. Every action has a keyboard path. Hints are quiet (inline in the UI), not a tutorial.
+
+7. **Ambient, not garish.** Dark does not mean saturated. Deep neutrals at three luminance levels. Elevated surfaces differentiated by luminance and 1px borders, not shadow. No glassmorphism. No noise textures. No emojis. No mascots.
+
+---
+
+## What This Design Borrows From Awwwards (and What It Does Not)
+
+**Borrowed:**
+- Typography as the hero on the empty state — no illustrations, no feature cards.
+- One choreographed hero moment per page (the verdict reveal).
+- Deliberate negative space at structural boundaries (between input zone and cards zone).
+- One accent color, used sparingly and only for interaction.
+- Micro-interactions that indicate liveliness (pulse, tick, settle).
+
+**Not borrowed:**
+- Heavy assets. This tool loads in under 500ms on a cold cache. No hero images, no illustrations, no font CDNs. Total JS bundle target: <150KB gzipped.
+- Decorative motion. Scroll-jacking, parallax, floating elements. Never.
+- Illustrative content. No SVG art, no abstract shapes.
+- WebGL, canvas, 3D. Never.
+- Dark/light toggle. Dark only.
+
+---
+
+## Page & Flow Inventory
+
+Stack Doctor is a **single-page app** with **eight states**. Not multi-page. This is a design decision, not a limitation. A diagnostic tool is used like Console.app or Activity Monitor — one window, one purpose, close when done.
+
+Route: `/` only. URL state (`?check=<uuid>`) is deferred to Phase 20 stretch.
+
+| State | Trigger | Visual state |
+|---|---|---|
+| `idle` | Fresh load, no check in progress | Full-height typographic hero, input focused, submit disabled (empty input) |
+| `validating` | User presses Enter | 50ms inline URL check. Valid → proceed to `submitting`. Invalid → `error_invalid_url` |
+| `submitting` | POST in flight | Input locked, submit button shows spinner. Typically <200ms |
+| `streaming` | `checkId` returned, SSE open | Input at top (compact), cards populating below, verdict slot reserved empty |
+| `complete` | `check_complete` received | All cards final, verdict visible, "Check another" affordance appears |
+| `error_invalid_url` | Client or server rejects URL | Inline error under input (mono, amber). Does not touch other UI |
+| `error_network` | POST fails (backend down, no network) | Toast top-right + inline error under input |
+| `error_stream` | SSE disconnects mid-check or "check not found" | Inline error replacing cards area |
+
+**Re-check flow:** from `complete`, user edits URL or clicks "Check another" → returns to `validating` with cards cleared.
+
+**No other routes, no navigation menu, no settings, no history view.** If you want any of these, that is a Sprint 3 conversation, not Sprint 2.
+
+---
+
+## Visual System
+
+### Color
+
+```css
+/* Neutrals — three luminance levels */
+--bg-base:      #0a0e14;   /* app background */
+--bg-elevated:  #121722;   /* cards, elevated surfaces */
+--bg-hover:     #1a2030;   /* hover states */
+--border-subtle: #1f2632;  /* default borders */
+--border-strong: #2a3341;  /* hover, focused borders */
+
+/* Text */
+--text-primary:   #e8eaf0;
+--text-secondary: #8b93a7;
+--text-tertiary:  #5c6577;
+
+/* Interactive accent */
+--accent: #7dd3fc;         /* warm cyan, used ONLY on interactive affordances */
+
+/* Status (per-probe) */
+--status-pass: #4ade80;    /* green */
+--status-warn: #fbbf24;    /* amber */
+--status-fail: #f87171;    /* red */
+
+/* Verdict (per-verdict-type) */
+--verdict-healthy:         var(--status-pass);  /* #4ade80 */
+--verdict-config:          var(--status-warn);  /* #fbbf24 — you can fix this */
+--verdict-upstream:        var(--status-fail);  /* #f87171 — nothing you can do */
+--verdict-unknown:         var(--text-secondary); /* #8b93a7 — we cannot say */   Rules:
+
+Never use a semantic color for decoration. Red always means fail. Amber always means warn or config_issue. Green always means pass or healthy.
+
+Accent (cyan) is only for interactive affordances (focus rings, submit button hover, active toggles). Not for data, not for status, not for headings.
+
+No color-only signals. Every status has an icon or shape difference as well (see Accessibility).
+
+No gradients except one radial gradient behind the verdict banner. See "The Hero Moment."
+
+### Typography
+
+Fonts:
+
+Sans: Geist Sans Variable — via @fontsource-variable/geist
+
+Mono: Geist Mono Variable — via @fontsource-variable/geist-mono
+
+Both loaded from npm, not CDN. Only the variable range weights loaded (300–700).
+
+Scale (px):
+
+text
+11  — mono labels (timestamps, small metadata)
+12  — mono body (latency, status, hypothesis IDs)
+13  — mono body alt (URLs, module names)
+14  — sans body (default for chrome text)
+16  — sans body large
+18  — sans subheading
+20  — sans section heading
+24  — sans page heading (compact state)
+32  — sans input hero (streaming, compact input)
+48  — sans main hero (idle state only)
+Line heights:
+
+1.2 for headings
+
+1.5 for sans body
+
+1.3 for mono (tighter, keeps data compact)
+
+Rules:
+
+Data is always mono. Never sans for a URL, ID, timestamp, latency, hypothesis code, or HTTP status.
+
+Headings are always sans. Never mono for a natural-language headline.
+
+Labels (form labels, section headers) are sans at 11–13px, uppercase tracking 0.05em, color --text-secondary.
+
+### Spacing Scale
+
+text
+4   8   12   16   24   32   48   64   96
+Base unit 4px. Use the scale — no arbitrary values.
+
+Structural spacing:
+
+Between input and cards: 48px
+
+Between cards: 16px
+
+Card internal padding: 20px
+
+Section vertical rhythm: 32px
+
+### Radii & Borders
+
+Buttons, inputs: 6px
+
+Cards: 8px
+
+Verdict banner: 12px
+
+Borders: always 1px. Never thicker, never a shadow standing in for a border.
+
+### Motion
+
+Easing: all arrivals use cubic-bezier(0.16, 1, 0.3, 1) — Linear's curve. Nothing uses ease-in-out or spring physics.
+
+Durations:
+
+Element	Duration	Properties
+Card arrival	240ms	opacity 0→1, translateY 8px→0
+Verdict reveal	480ms	opacity 0→1, scale 0.98→1
+Verdict gradient sweep	800ms	background-position 100%→0%
+Confidence meter fill	800ms	width 0%→N%
+Latency counter tick	400ms	numeric value 0→N
+Hover state change	120ms	border-color, background-color
+Payload expand	240ms	height, opacity
+Chevron rotate	240ms	rotate 0°→180°
+Pending dot pulse	1200ms	opacity 0.4↔1, infinite
+
+prefers-reduced-motion: reduce: all durations become 0ms; pending pulse becomes static. Values snap instantly. No exceptions.
+
+### Sound
+
+None. No notification sounds, no click sounds, no success chimes. Ever.
+
+---
+
+## Component Inventory
+
+Components are introduced in the phase specified. Anything not in this list is out of scope for Sprint 2.
+
+### Layout (Phase 16):
+
+AppShell — full-height container, bg-base, optional ambient glow layer
+
+Header — left: "Stack Doctor" wordmark (sans, 14px, secondary color). Right: connection state indicator (dot + label: idle / connecting / streaming / complete / error).
+
+MainContent — max-width 1200px, centered, horizontal padding 32px (24px on mobile)
+
+### Empty state (Phase 16):
+
+EmptyHero — 48px sans heading ("What's broken?" or similar), input zone below, 96px margin-top from header
+
+### Input (Phase 16):
+
+UrlInput — mono, --bg-elevated background, --border-subtle default border, --border-strong on hover, --accent on focus (2px outline offset 2px). Placeholder https://api.example.com. Full width in idle state, compact 480px width in streaming.
+
+SubmitButton — accent-colored text, borderless on idle, shows ⌘↵ mono hint beside label. Disabled when input empty. Spinner during submitting.
+
+UrlValidation — inline error below input, mono 12px, --status-warn color (amber, not red — red is for verdict outcomes)
+
+### Cards (Phase 17):
+
+CheckCard — grid item. Header row: ModuleIcon + module name (mono 13px, --text-primary) + StatusDot + latency (mono 12px, --text-secondary, right-aligned). Body: collapsed by default. Click header toggles PayloadPanel.
+
+ModuleIcon — 16px SVG, one per module (dns, http, tls, headers, websocket). Functionally distinct silhouettes, not decorative.
+
+StatusDot — 8px circle. Colors per status. Pending state: pulses (opacity 0.4↔1). Settled state: static.
+
+LatencyDisplay — mono 12px, ticks up 0→N over 400ms on arrival. Right-aligned.
+
+PayloadPanel — expanded payload rendered as formatted mono JSON-tree. 13px mono. Collapsible sections for nested objects. Hidden by default.
+
+### Verdict (Phase 18):
+
+VerdictBanner — reserved slot, full width. Contains: VerdictLabel, ConfidenceMeter, EvidenceToggle, timestamp. Ambient radial gradient behind, --verdict-* color tinted. Reveal choreography per "The Hero Moment."
+
+VerdictLabel — verdict type as uppercase sans (e.g., "HEALTHY", "CONFIG ISSUE", "UPSTREAM OUTAGE", "UNKNOWN") in the semantic verdict color. 20px sans, letter-spacing: 0.02em.
+
+ConfidenceMeter — segmented bar, 5 segments. Fills segments 0→N over 800ms ease-out. Percentage shown as mono 12px to the right.
+
+EvidenceToggle — "Show evidence" / "Hide evidence" text button, 13px sans, secondary color.
+
+EvidenceList — collapsed by default. When expanded, shows each hypothesis as an EvidenceItem.
+
+EvidenceItem — row: HypothesisChip + one-line description (sans 14px, primary color) + source module (mono 11px, secondary). Example: [H_HTTP_5XX] Final status was 500 · from http module.
+
+HypothesisChip — mono 11px, uppercase, pill-shaped, --bg-hover background.
+
+### Timeline (Phase 19, optional):
+
+TimelineStrip — horizontal row of dots below cards. One dot per event arrival, left-to-right.
+
+TimelineEvent — on hover: tooltip with module name and timestamp (mono 11px).
+
+### Utility (Phase 17-18):
+
+ErrorToast — top-right, --bg-elevated, red left border. Auto-dismiss after 5s. Used only for error_network.
+
+KeyboardHint — subtle mono 11px indicator, used inline in SubmitButton and elsewhere. Never a separate tutorial.
+
+---
+
+## Interaction Contracts (Per Event Type)
+
+The SSE stream drives state transitions. Every event has a defined visual response. Nothing fires without a corresponding UI change, and nothing in the UI animates without a corresponding event.
+
+SSE event	Visual response
+check_started	Header connection indicator → streaming (accent dot). UrlInput compacts from 100%→480px width (240ms). EmptyHero fades out. VerdictBanner slot renders empty (reserved skeleton).
+module_result	One CheckCard fades in (240ms, arrival easing). StatusDot settles to final color. LatencyDisplay counts up 0→N (400ms). TimelineStrip gains one dot.
+module_error	Same as module_result but CheckCard border is --status-fail 1px. Payload section contains the error message in mono 12px.
+verdict	VerdictBanner reveals per "The Hero Moment" choreography. Confidence meter fills. Evidence toggle appears.
+check_complete	Header connection indicator → complete. "Check another" text button appears below verdict banner (sans 13px, secondary).
+Stream disconnect	ErrorToast appears top-right. Header connection indicator → error. Cards remain visible but greyed (opacity 0.6).
+
+---
+
+## The Hero Moment
+
+The verdict reveal is the single choreographed moment on the page. Every other animation is functional. This one is the reward. Get it right.
+
+Sequence (fires on verdict event arrival):
+
+0ms: last module_result has settled. Pending dots stop pulsing.
+
+0–200ms: stillness. No animation. The page briefly feels complete.
+
+200ms: VerdictBanner opacity 0→1, scale 0.98→1 over 480ms, cubic-bezier(0.16, 1, 0.3, 1).
+
+400ms: radial gradient sweep across banner background, left to right, 800ms. Subtle — max opacity 0.15 at peak.
+
+500ms: ConfidenceMeter segments begin filling left to right. Total fill time 800ms ease-out. Percentage counter increments simultaneously.
+
+1000ms: EvidenceToggle fades in 240ms.
+
+1240ms: reveal complete. Page is at rest.
+
+Total: ~1.6s of deliberate reveal. Not a delay — a choreography. Users notice when it is done well and notice when it is missing.
+
+prefers-reduced-motion: all durations → 0ms. Banner appears instantly at final state. No gradient sweep.
+
+---
+
+## Micro-Interactions
+
+Every interaction below is intentionally subtle. None of them are decorative. Each one communicates something.
+
+Interaction	Behavior
+Hover on CheckCard header	Border --border-subtle → --border-strong over 120ms
+Click CheckCard header	PayloadPanel expands 240ms (height + opacity). Chevron rotates 180°.
+Hover on SubmitButton	Background tint shifts toward accent over 120ms
+Focus on any interactive element	2px --accent outline, offset 2px, no glow
+Focus on UrlInput	Border brightens to --accent over 120ms
+Click "Check another"	CheckCard grid fades out (240ms). UrlInput expands back to 100% width. EmptyHero returns.
+Press / anywhere	Focus moves to UrlInput
+Press Esc during streaming	Cancels check: closes SSE, returns to idle
+Click HypothesisChip	Nothing (Sprint 2). In Sprint 3, opens diagnostics doc anchor.
+
+---
+
+## States & Edge Cases
+
+Beyond the eight flow states, these edge cases must render gracefully:
+
+Case	Behavior
+Backend not running	POST fetch fails → error_network → toast: "Cannot reach backend. Is the server running?"
+Invalid URL	Inline error: "Not a valid URL. Must start with http://, https://, ws://, or wss://."
+WebSocket-only URL submitted	All probes still run, WS probe becomes the primary signal. Cards render normally.
+SSE closes mid-stream (server restart)	Cards already rendered stay visible but greyed. ErrorToast: "Connection lost. Reload to try again."
+Unknown checkId (if URL persistence lands)	error_stream: "Check not found. It may have expired."
+All five modules error	Verdict = unknown at 0.0 confidence. Banner renders neutral gray. Evidence lists all module errors.
+Verdict = config_issue vs upstream_outage	Both use their semantic color. Never confuse the two. Amber = "you can fix." Red = "nothing you can do."
+
+---
+
+## Accessibility
+
+WCAG AA minimum. All text meets contrast: --text-primary on --bg-base (14:1), --text-secondary (6:1), accent on bg-base (9:1).
+
+Semantic HTML. <main>, <header>, <section>, <button> — no <div role="button">.
+
+Focus visible on every interactive element. Never outline: none without replacement.
+
+aria-live="polite" on the verdict banner container. Screen readers announce verdict arrival without interrupting other reading.
+
+aria-live="off" on the card grid. Too noisy to announce each card.
+
+No color-only signals. Each StatusDot has an aria-label ("pass", "warn", "fail", "pending"). Module icons are distinguishable by shape. Verdict banner has both color AND text label.
+
+prefers-reduced-motion respected globally. All durations to 0ms.
+
+Keyboard reachable. Everything clickable is focusable. Tab order matches visual order.
+
+---
+
+## Responsive
+
+Desktop (≥1024px): 5-across CheckCard grid. Full-width VerdictBanner.
+
+Tablet (768–1023px): 3-across grid (5 cards = 3+2, second row centered).
+
+Mobile (<768px): 1-across grid. UrlInput full-width. Verdict banner full-width. Timeline hidden.
+
+No horizontal scroll on any breakpoint. No hamburger menus (there is no menu).
+
+---
+
+## Deferred (Sprint 3+)
+
+These are OUT of Sprint 2 scope. Documented here so we do not accidentally drift into them:
+
+URL persistence (?check=<uuid> → replay on mount → shareable links). Phase 20 stretch if time permits. ~15 lines thanks to existing SSE replay from DB.
+
+Dark/light toggle. Dark only for Sprint 2.
+
+Settings page.
+
+History view (list of past checks).
+
+Multi-URL comparison.
+
+Export to PDF or markdown.
+
+Custom hypothesis weights.
+
+Timeline strip on mobile (Sprint 2 hides it).
+
+---
+
+## What This Design Is NOT
+
+Not a dashboard. No metrics tiles, no charts, no "all systems" indicators.
+
+Not a monitor. No scheduling, no background checks, no "watch this URL."
+
+Not multi-page. One route /. Eight states.
+
+Not a marketing site. No hero illustrations, no feature cards, no testimonials, no pricing.
+
+No auth, no accounts, no teams, no share. All Sprint 3+.
+
+No emojis, no mascots, no illustrations. Ever.
+
+No gradients on cards. Only on the verdict banner. Exactly once.
+
+No shadows on cards. 1px borders only.
+
+No glassmorphism. Ever.
+
+No dark/light toggle.
+
+No sound.
+
+No skeleton loaders except in the verdict slot reservation.
+
+Last updated: Sprint 2 start, before Phase 13. This document is the contract for every phase from 13 onwards. A component or interaction not specified here does not exist. Add to the doc, then build it — not the reverse.
