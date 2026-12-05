@@ -331,7 +331,7 @@ Click HypothesisChip	Nothing (Sprint 2). In Sprint 3, opens diagnostics doc anch
 Beyond the eight flow states, these edge cases must render gracefully:
 
 Case	Behavior
-Backend not running	POST fetch fails → error_network → toast: "Cannot reach backend. Is the server running?"
+Backend not running	**In practice, Vite's dev proxy returns HTTP 502 when the backend is down.** The browser receives a valid 502 response — `fetch()` does NOT throw. The hook special-cases `502`/`503` to surface "Cannot reach backend. Is the server running?" which is the message users need. (The `fetch` catch-block remains as a defensive fallback for genuine network failures — offline, DNS failure, or direct backend connectivity without the proxy.)
 Invalid URL	Inline error: "Not a valid URL. Must start with http://, https://, ws://, or wss://."
 WebSocket-only URL submitted	All probes still run, WS probe becomes the primary signal. Cards render normally.
 SSE closes mid-stream (server restart)	Cards already rendered stay visible but greyed. ErrorToast: "Connection lost. Reload to try again."

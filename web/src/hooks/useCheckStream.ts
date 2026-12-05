@@ -136,7 +136,16 @@ export function useCheckStream(): UseCheckStreamResult {
 
     if (!response.ok) {
       setStatus('error');
-      setError(`Backend rejected request (HTTP ${response.status}).`);
+      // Vite's dev proxy returns 502 when the backend is unreachable.
+      // From the browser's perspective this is an HTTP response, not a
+      // network error — so the fetch() catch block above does not fire.
+      // Special-case proxy-level failures so the message matches the
+      // design doc's intent: "Cannot reach backend."
+      if (response.status === 502 || response.status === 503) {
+        setError('Cannot reach backend. Is the server running?');
+      } else {
+        setError(`Backend rejected request (HTTP ${response.status}).`);
+      }
       return;
     }
 
