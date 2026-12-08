@@ -7,6 +7,7 @@ import { MainContent } from '@/components/MainContent';
 import { EmptyHero } from '@/components/EmptyHero';
 import { UrlInput } from '@/components/UrlInput';
 import { CheckCard } from '@/components/CheckCard';
+import { VerdictBanner } from '@/components/VerdictBanner';
 
 const MODULES: ModuleName[] = ['dns', 'http', 'tls', 'headers', 'websocket'];
 
@@ -27,7 +28,17 @@ function findModuleEvent(
 
 export default function App() {
   const [url, setUrl] = useState('');
-  const { status, events, error, start, cancel } = useCheckStream();
+  const {
+    status,
+    events,
+    error,
+    verdict,
+    confidence,
+    evidence,
+    hypotheses,
+    start,
+    cancel,
+  } = useCheckStream();
 
   const isIdle = status === 'idle';
   const isSubmitting = status === 'submitting';
@@ -70,15 +81,34 @@ export default function App() {
         )}
 
         {(isStreaming || isComplete) && (
-          <div className="mt-12 border border-border-subtle rounded-lg overflow-hidden divide-y divide-border-subtle bg-bg-elevated">
-            {MODULES.map((module) => (
-              <CheckCard
-                key={module}
-                module={module}
-                event={findModuleEvent(events, module)}
-              />
-            ))}
-          </div>
+          <>
+            {/* Reserved space for the verdict banner. When verdict is null
+                (i.e., still streaming), we render an invisible placeholder
+                with a minimum height so the cards below do not jump when
+                the verdict arrives. */}
+            <div className="mt-8 min-h-120px">
+              {verdict && confidence !== null ? (
+                <VerdictBanner
+                  verdict={verdict}
+                  confidence={confidence}
+                  evidence={evidence}
+                  hypotheses={hypotheses}
+                />
+              ) : (
+                <div className="w-full h-120px border border-transparent rounded-xl" />
+              )}
+            </div>
+
+            <div className="mt-4 border border-border-subtle rounded-lg overflow-hidden divide-y divide-border-subtle bg-bg-elevated">
+              {MODULES.map((module) => (
+                <CheckCard
+                  key={module}
+                  module={module}
+                  event={findModuleEvent(events, module)}
+                />
+              ))}
+            </div>
+          </>
         )}
 
         {isStreaming && (
