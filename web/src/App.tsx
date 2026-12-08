@@ -1,20 +1,33 @@
 import { useState } from 'react';
+import type { CheckEvent, ModuleName } from '@/types/events';
 import { useCheckStream } from '@/hooks/useCheckStream';
 import { AppShell } from '@/components/AppShell';
 import { Header } from '@/components/Header';
 import { MainContent } from '@/components/MainContent';
 import { EmptyHero } from '@/components/EmptyHero';
 import { UrlInput } from '@/components/UrlInput';
+import { CheckCard } from '@/components/CheckCard';
+
+const MODULES: ModuleName[] = ['dns', 'http', 'tls', 'headers', 'websocket'];
+
+function findModuleEvent(
+  events: CheckEvent[],
+  module: ModuleName
+): CheckEvent | null {
+  for (const e of events) {
+    if (
+      (e.type === 'module_result' || e.type === 'module_error') &&
+      e.module === module
+    ) {
+      return e;
+    }
+  }
+  return null;
+}
 
 export default function App() {
   const [url, setUrl] = useState('');
-  const {
-    status,
-    events,
-    error,
-    start,
-    cancel,
-  } = useCheckStream();
+  const { status, events, error, start, cancel } = useCheckStream();
 
   const isIdle = status === 'idle';
   const isSubmitting = status === 'submitting';
@@ -35,14 +48,11 @@ export default function App() {
 
   return (
     <AppShell>
-      <Header
-        connectionState={status}
-        onNewCheck={handleNewCheck}
-      />
+      <Header connectionState={status} onNewCheck={handleNewCheck} />
       <MainContent>
         {isIdle && <EmptyHero />}
 
-        <div className={isIdle ? 'mt-12' : ''}>
+        <div className={isIdle ? 'mt-12' : 'mt-8'}>
           <UrlInput
             value={url}
             onChange={setUrl}
@@ -59,8 +69,20 @@ export default function App() {
           </div>
         )}
 
+        {(isStreaming || isComplete) && (
+          <div className="mt-12 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
+            {MODULES.map((module) => (
+              <CheckCard
+                key={module}
+                module={module}
+                event={findModuleEvent(events, module)}
+              />
+            ))}
+          </div>
+        )}
+
         {isStreaming && (
-          <div className="mt-16 text-center">
+          <div className="mt-8 text-center">
             <p className="font-mono text-sm text-text-secondary">
               Running 5 probes… · {events.length}{' '}
               {events.length === 1 ? 'event' : 'events'} received
@@ -69,7 +91,7 @@ export default function App() {
         )}
 
         {isComplete && (
-          <div className="mt-16 text-center">
+          <div className="mt-8 text-center">
             <p className="font-mono text-sm text-text-secondary">
               Check complete · {events.length} events received.
             </p>
