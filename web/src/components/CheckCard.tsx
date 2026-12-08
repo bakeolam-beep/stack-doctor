@@ -5,6 +5,12 @@ import { StatusDot } from './StatusDot';
 import { LatencyDisplay } from './LatencyDisplay';
 import { PayloadPanel } from './PayloadPanel';
 
+// Row layout. Replaces the earlier grid card design (which rendered
+// cramped at 200px width in a 5-across grid — see docs/frontend-design.md
+// § "Design History" for the change reason). Rows are full width,
+// column-aligned, with a chevron affordance and a full-width payload
+// expansion. Reads like a terminal table, not a card grid.
+
 const MODULE_DISPLAY_NAME: Record<ModuleName, string> = {
   dns: 'DNS',
   http: 'HTTP',
@@ -37,6 +43,29 @@ function deriveState(event: CheckEvent | null): CardState {
     return { kind: 'error', error: event.error };
   }
   return { kind: 'pending' };
+}
+
+function ChevronIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{
+        transitionProperty: 'transform',
+        transitionDuration: 'var(--duration-hover)',
+        transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)',
+      }}
+      aria-hidden="true"
+    >
+      <path d="M3 4.5L6 7.5L9 4.5" />
+    </svg>
+  );
 }
 
 export function CheckCard({
@@ -73,42 +102,42 @@ export function CheckCard({
   const latencyMs = state.kind === 'settled' ? state.latencyMs : null;
 
   return (
-    <div className="bg-bg-elevated border border-border-subtle rounded-lg overflow-hidden transition-colors duration-120 hover:border-border-strong">
+    <div>
       <button
         type="button"
         onClick={() => canExpand && setExpanded((v) => !v)}
         disabled={!canExpand}
-        className="w-full p-4 flex flex-col gap-2 text-left disabled:cursor-default"
+        className="w-full px-4 py-3 flex items-center gap-4 text-left transition-colors duration-120ms hover:bg-bg-hover disabled:cursor-default disabled:hover:bg-transparent"
         aria-expanded={expanded}
         aria-label={`${module} ${statusWord}`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-text-secondary shrink-0">
-              <ModuleIcon module={module} />
-            </span>
-            <span className="font-mono text-xs text-text-primary truncate">
-              {MODULE_DISPLAY_NAME[module]}
-            </span>
-          </div>
+        <span className="text-text-secondary shrink-0">
+          <ModuleIcon module={module} />
+        </span>
+        <span className="font-mono text-xs text-text-primary w-24 shrink-0">
+          {MODULE_DISPLAY_NAME[module]}
+        </span>
+        <span className="flex items-center gap-2 w-24 shrink-0">
           <StatusDot
             status={state.kind === 'settled' ? state.status : null}
             pending={state.kind === 'pending'}
           />
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
           <span className={`font-mono text-xs ${statusColorClass}`}>
             {statusWord}
           </span>
-          <LatencyDisplay latencyMs={latencyMs} />
-        </div>
+        </span>
+        <span className="flex-1" />
+        <LatencyDisplay latencyMs={latencyMs} />
+        <span className="w-4 shrink-0 text-text-tertiary">
+          {canExpand && <ChevronIcon expanded={expanded} />}
+        </span>
       </button>
 
       {expanded && state.kind === 'settled' && (
         <PayloadPanel payload={state.payload} />
       )}
       {expanded && state.kind === 'error' && (
-        <div className="border-t border-border-subtle bg-bg-base px-3 py-2">
+        <div className="border-t border-border-subtle bg-bg-base px-4 py-3">
           <p className="font-mono text-xs text-status-fail">{state.error}</p>
         </div>
       )}

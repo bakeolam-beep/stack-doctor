@@ -229,7 +229,7 @@ UrlValidation — inline error below input, mono 12px, --status-warn color (ambe
 
 ### Cards (Phase 17):
 
-CheckCard — grid item. Header row: ModuleIcon + module name (mono 13px, --text-primary) + StatusDot + latency (mono 12px, --text-secondary, right-aligned). Body: collapsed by default. Click header toggles PayloadPanel.
+CheckCard — **full-width row** in a stacked list. Layout: `ModuleIcon` (16px) | module name (mono 12px, `--text-primary`, 96px wide) | `StatusDot` + status word (mono 12px, colored, 96px wide) | spacer | latency (mono 12px, `--text-secondary`, right-aligned) | chevron (12px, `--text-tertiary`). Header row height: 48px. Body: collapsed by default. Click row toggles `PayloadPanel` which renders full-width below the row. Chevron rotates 180° on expand. **The earlier 5-across grid layout was rejected on visual review — cards at ~200px width rendered cramped, payloads overflowed horizontally, and the composition read as a spreadsheet rather than an instrument.** See Design History below.
 
 ModuleIcon — 16px SVG, one per module (dns, http, tls, headers, websocket). Functionally distinct silhouettes, not decorative.
 
@@ -363,11 +363,7 @@ Keyboard reachable. Everything clickable is focusable. Tab order matches visual 
 
 ## Responsive
 
-Desktop (≥1024px): 5-across CheckCard grid. Full-width VerdictBanner.
-
-Tablet (768–1023px): 3-across grid (5 cards = 3+2, second row centered).
-
-Mobile (<768px): 1-across grid. UrlInput full-width. Verdict banner full-width. Timeline hidden.
+**All breakpoints:** `CheckCard` rows render as a single stacked column. Row layout is identical at every viewport (full width, column-aligned). `UrlInput` full-width on mobile, hero-width on desktop. `VerdictBanner` full-width. Timeline hidden below 1024px.
 
 No horizontal scroll on any breakpoint. No hamburger menus (there is no menu).
 
@@ -392,6 +388,12 @@ Export to PDF or markdown.
 Custom hypothesis weights.
 
 Timeline strip on mobile (Sprint 2 hides it).
+
+---
+
+## Design History
+
+- **Sprint 2, Phase 17 → 17.5 — CheckCard layout reversal.** Initial implementation followed this doc's 5-across grid spec. Visual review at Phase 17.3 rejected it: 200px-wide cards crowded "WEBSOCKET" against the status dot, payloads overflowed horizontally, and the overall composition read as a spreadsheet rather than a diagnostic instrument. Replaced with full-width stacked rows (column-aligned: icon | name | status | latency | chevron). The row variant reads like a terminal table, supports full-width payload expansion without horizontal scroll, and eliminates the density-vs-legibility tension. **Lesson for future components: card grids at >4-across are hostile to dense data. Prefer stacked rows for diagnostic output.**
 
 ---
 

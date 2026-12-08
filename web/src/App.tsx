@@ -70,7 +70,7 @@ export default function App() {
         )}
 
         {(isStreaming || isComplete) && (
-          <div className="mt-12 grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="mt-12 border border-border-subtle rounded-lg overflow-hidden divide-y divide-border-subtle bg-bg-elevated">
             {MODULES.map((module) => (
               <CheckCard
                 key={module}
