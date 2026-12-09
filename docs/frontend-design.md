@@ -237,7 +237,19 @@ StatusDot — 8px circle. Colors per status. Pending state: pulses (opacity 0.4�
 
 LatencyDisplay — mono 12px, ticks up 0→N over 400ms on arrival. Right-aligned.
 
-PayloadPanel — expanded payload rendered as formatted mono JSON-tree. 13px mono. Collapsible sections for nested objects. Hidden by default.
+PayloadPanel — module-aware router. Given `(module, payload)`, dispatches to the module-specific visualizer below. Falls back to raw JSON (`JSON.stringify(payload, null, 2)`) for modules without a visualizer yet (temporary — removed when all visualizers land).
+
+DnsVisualizer (Phase 19.1) — consensus badge at top (`✓ Consensus · 3/3 resolvers agree` in green, or `⚠ Consensus · resolvers disagree` in amber). Resolver comparison table with columns: Resolver | Latency | A Records | Status (dot). Footer summary: TTL range, IPv6 presence, CNAME chain count.
+
+TlsVisualizer (Phase 19.2) — handshake summary at top (`TLS 1.3 · handshake successful`). Certificate block: subject CN, issuer CN, validity range, days remaining with a visual progress bar (green >30d, amber <30d, red <7d). Chain block: depth, OCSP stapling, SAN match, self-signed flag.
+
+HeadersVisualizer (Phase 19.2) — severity-grouped triage list. Critical items first (red icons), then recommended (amber), then informational (grey). Each row: severity icon, header name in mono, short explanation of what absence means. Summary counts at top (`0/2 critical · 2/3 recommended`).
+
+HttpVisualizer (Phase 19.3) — final status code as headline with color (green 2xx, amber 3xx, red 4xx/5xx). TTFB and full response time as data points. Redirect chain as inline breadcrumb (`301 → 200`). Server header as a badge.
+
+WebSocketVisualizer (Phase 19.3) — upgrade status as headline (`101 · successful`), protocol negotiated, first-message window (or skip note if not a WS URL), close code if applicable.
+
+`[ Raw ]` toggle (Phase 19.5) — per-visualizer toggle to show raw JSON instead of the synthesized view. For engineers who need to reproduce the exact payload.
 
 ### Verdict (Phase 18):
 
@@ -394,6 +406,8 @@ Timeline strip on mobile (Sprint 2 hides it).
 ## Design History
 
 - **Sprint 2, Phase 17 → 17.5 — CheckCard layout reversal.** Initial implementation followed this doc's 5-across grid spec. Visual review at Phase 17.3 rejected it: 200px-wide cards crowded "WEBSOCKET" against the status dot, payloads overflowed horizontally, and the overall composition read as a spreadsheet rather than a diagnostic instrument. Replaced with full-width stacked rows (column-aligned: icon | name | status | latency | chevron). The row variant reads like a terminal table, supports full-width payload expansion without horizontal scroll, and eliminates the density-vs-legibility tension. **Lesson for future components: card grids at >4-across are hostile to dense data. Prefer stacked rows for diagnostic output.**
+
+- **Sprint 2.5, Phase 19 — Payload visualizer rewrite.** The Sprint 2 MVP rendered payloads as `JSON.stringify(payload, null, 2)` in a `<pre>` block. A design review identified this as the "raw JSON dump cop-out" — a diagnostic tool's job is to *synthesize* telemetry into cognitive models, not make users read curly braces, quotation marks, and commas. Phase 19 replaces the JSON dump with per-module visualizers that extract the important signals: DNS consensus status and resolver comparison, TLS certificate expiry as a visual gauge, Headers triage by severity. Raw JSON is preserved as an opt-in toggle (Phase 19.5) for reproduction cases, but no longer the default. **Lesson for future work: raw data dumps are never a substitute for synthesis. If a screen requires scrolling to understand, the design has failed.**
 
 ---
 

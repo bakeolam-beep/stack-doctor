@@ -134,7 +134,7 @@ export function CheckCard({
       </button>
 
       {expanded && state.kind === 'settled' && (
-        <PayloadPanel payload={state.payload} />
+        <PayloadPanel module={module} payload={state.payload} />
       )}
       {expanded && state.kind === 'error' && (
         <div className="border-t border-border-subtle bg-bg-base px-4 py-3">
