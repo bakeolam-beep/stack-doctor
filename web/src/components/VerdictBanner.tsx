@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { Verdict } from '@/types/events';
 
 // Choreographs the "hero moment" reveal per docs/frontend-design.md.
-// The banner reveals when the verdict event arrives.
+// The banner reveals when the verdict event arrives. Metadata line
+// (Phase 19.4) turns this from a status pill into a diagnostic seal:
+// shows modules completed, total duration, and the probe timestamp.
 
 const VERDICT_CONFIG: Record<
   Verdict,
@@ -30,32 +32,53 @@ const VERDICT_CONFIG: Record<
   },
 };
 
+function formatDuration(ms: number | null | undefined): string | null {
+  if (ms === null || ms === undefined) return null;
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatTime(timestamp: number | null | undefined): string | null {
+  if (timestamp === null || timestamp === undefined) return null;
+  try {
+    return `${new Date(timestamp).toISOString().slice(11, 19)} UTC`;
+  } catch {
+    return null;
+  }
+}
+
 export function VerdictBanner({
   verdict,
   confidence,
   evidence,
   hypotheses,
+  moduleCount,
+  durationMs,
+  runAt,
 }: {
   verdict: Verdict;
   confidence: number;
   evidence: string[];
   hypotheses: string[];
+  moduleCount?: number;
+  durationMs?: number | null;
+  runAt?: number | null;
 }) {
   const [expanded, setExpanded] = useState(false);
   const config = VERDICT_CONFIG[verdict];
-  
-  // Segmented bar: 5 segments. Fill based on confidence (0.0 - 1.0).
+
   const filledSegments = Math.round(confidence * 5);
+
+  const durationText = formatDuration(durationMs);
+  const timeText = formatTime(runAt);
 
   return (
     <div
       className="relative overflow-hidden rounded-xl border border-border-subtle bg-bg-elevated px-6 py-5 flex flex-col gap-4"
       style={{
-        // The CSS animation classes for the hero reveal
         animation: 'verdict-reveal 480ms var(--ease-arrival) 200ms both',
       }}
     >
-      {/* Ambient glow layer */}
       <div
         className="absolute inset-0 pointer-events-none opacity-50"
         style={{
@@ -92,6 +115,20 @@ export function VerdictBanner({
           ))}
         </div>
       </div>
+
+      {(moduleCount !== undefined || durationText || timeText) && (
+        <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-text-tertiary">
+          {moduleCount !== undefined && (
+            <span>{moduleCount} modules</span>
+          )}
+          {moduleCount !== undefined && (durationText || timeText) && (
+            <span aria-hidden="true">·</span>
+          )}
+          {durationText && <span>{durationText} total</span>}
+          {durationText && timeText && <span aria-hidden="true">·</span>}
+          {timeText && <span>ran at {timeText}</span>}
+        </div>
+      )}
 
       {evidence.length > 0 && (
         <div

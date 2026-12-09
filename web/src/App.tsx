@@ -40,6 +40,22 @@ export default function App() {
     cancel,
   } = useCheckStream();
 
+  // Derived metadata for VerdictBanner. Computed from the events array
+  // rather than adding new state to useCheckStream — these are pure
+  // derivations, not new sources of truth.
+  const startedEvent = events.find((e) => e.type === 'check_started');
+  const completedEvent = events.find((e) => e.type === 'check_complete');
+  const runAtMs = startedEvent?.type === 'check_started' ? startedEvent.at : null;
+  const completedAtMs =
+    completedEvent?.type === 'check_complete' ? completedEvent.at : null;
+  const durationMs =
+    runAtMs !== null && completedAtMs !== null
+      ? completedAtMs - runAtMs
+      : null;
+  const moduleCount = events.filter(
+    (e) => e.type === 'module_result' || e.type === 'module_error'
+  ).length;
+
   const isIdle = status === 'idle';
   const isSubmitting = status === 'submitting';
   const isStreaming = status === 'streaming';
@@ -93,6 +109,9 @@ export default function App() {
                   confidence={confidence}
                   evidence={evidence}
                   hypotheses={hypotheses}
+                  moduleCount={moduleCount}
+                  durationMs={durationMs}
+                  runAt={runAtMs}
                 />
               ) : (
                 <div className="w-full h-120px border border-transparent rounded-xl" />
