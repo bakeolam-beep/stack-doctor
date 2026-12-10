@@ -1,197 +1,410 @@
 # Stack Doctor
 
-> A network diagnostic terminal by **Bakebeep**
+**Network diagnostics. Clear evidence. Better decisions.**
 
-Paste a URL. Get a streaming, hypothesis-based diagnostic verdict in under 30 seconds: DNS, HTTP/TLS, security headers, and WebSocket handshake — with the evidence behind every conclusion cited line by line.
+Stack Doctor is a real-time network diagnostics tool that investigates web endpoints and helps developers understand whether a connectivity problem originates from their configuration or an upstream service.
 
-**Status:** Sprint 2.75 MVP complete — full-stack diagnostic tool, self-hostable, zero third-party services.
+Submit a URL, run a diagnostic check, and follow the evidence as results arrive. Stack Doctor examines DNS resolution, HTTP responses, TLS certificates, security headers and WebSocket connectivity, then produces an evidence-backed diagnostic verdict.
 
----
-
-## The Problem
-
-Every developer has lost hours to the same question: **"Is it me, or is it them?"**
-
-Your code did not change. The API returns 500s. The WebSocket will not connect. The vendor's status page says "all operational." You guess. You `curl` things. You refresh.
-
-Stack Doctor answers that question in under 30 seconds with an auditable verdict — not a guess. It runs five concurrent network probes, applies a documented hypothesis engine, and produces a confidence-weighted verdict of **`config_issue`**, **`upstream_outage`**, **`healthy`**, or **`unknown`** — each with cited evidence you can verify.
+**A product by BakeBeep.**
 
 ---
 
-## What Works Today
+## Overview
 
-### Five network probes, each specified in `docs/diagnostics-design.md`
+When an API stops responding, a connection fails, or a WebSocket refuses to connect, identifying the source of the problem can take longer than fixing it.
 
-- **DNS** — three independent providers (Google, Cloudflare, AdGuard Unfiltered) via JSON DNS-over-HTTPS. Per-resolver latency, A/AAAA records, TTL, cross-resolver consensus.
-- **HTTP/HTTPS** — full redirect chain captured manually, TTFB, final status, complete response headers, body size, optional custom request headers (auth tokens, API keys) for diagnosing auth-protected endpoints.
-- **TLS** — certificate subject/issuer, validity window, days remaining with visual progress gauge, hostname match, chain depth, self-signed detection, OCSP stapling, protocol version.
-- **Security headers** — HSTS, CSP, X-Content-Type-Options, X-Frame-Options, CORS. Severity-grouped triage list. Informational only — does not affect the outage verdict.
-- **WebSocket** — 101 handshake detection, 4xx/5xx classification, DNS-failure exemption, non-WS URL skip.
+Stack Doctor brings several network-level checks together in one diagnostic workflow. Instead of relying on a single response or guessing at the cause, it collects independent signals, evaluates diagnostic hypotheses and presents the findings in a readable interface.
 
-### A classifier, not a weighted average
+### What it does
 
-The verdict engine uses documented hypothesis weights (`H_HTTP_5XX`, `H_TLS_EXPIRED`, `H_DNS_NXDOMAIN`, etc.) that are either triggered or not. When hypotheses conflict, the tool returns `unknown` at confidence 0.0 — it does not pretend to certainty it does not have.
+- Investigates DNS resolution across multiple public resolvers.
+- Examines HTTP and HTTPS responses, redirects and response timing.
+- Inspects TLS certificates and connection properties.
+- Reviews important HTTP security headers.
+- Tests WebSocket handshake connectivity.
+- Streams diagnostic results as individual checks complete.
+- Produces a confidence-aware verdict supported by diagnostic evidence.
 
-Every verdict carries:
-- `confidence` — the fraction of independent signal weight agreeing with the verdict
-- `evidence[]` — human-readable strings citing each triggered hypothesis
-- `hypotheses[]` — machine-readable hypothesis IDs
+## Diagnostic capabilities
 
-### Live streaming, not polling
+| Module | What it investigates |
+|---|---|
+| DNS | Resolver responses, A/AAAA records, TTL, latency and resolver consensus. |
+| HTTP/HTTPS | Response status, redirects, time to first byte, response headers and body size. |
+| TLS | Certificate validity, issuer, hostname match, expiry, chain depth and protocol information. |
+| Security headers | HSTS, CSP, CORS and other important browser security headers. |
+| WebSocket | Upgrade handshake, connection response and failure classification. |
 
-Results stream via Server-Sent Events as each probe finishes. The five probes run **in parallel**; results are pushed to the browser within milliseconds. Total wall-clock time for a healthy URL: **1–3 seconds**. For a degraded URL: **4–10 seconds**.
+### Evidence-based diagnostic verdicts
 
-### Replay for slow clients
+Stack Doctor uses a hypothesis-based classifier rather than treating every diagnostic signal as an interchangeable score.
 
-If a client connects mid-check, the backend replays historical events from the database before subscribing to live ones. **No events are ever missed.** This closes the SSE late-connect race documented in the original blueprint's "Sprint 2 hardening" section.
+The current verdict categories are:
 
-### Synthesized visualizers, not raw JSON
+- `config_issue` — evidence points towards a configuration-related problem.
+- `upstream_outage` — evidence indicates an upstream service or endpoint failure.
+- `healthy` — the available diagnostic signals indicate a healthy endpoint.
+- `unknown` — the evidence is insufficient or conflicting.
 
-Each module's payload is transformed into a scannable summary:
-- DNS renders as a resolver comparison table with consensus badge
-- TLS renders as a certificate expiry gauge with chain facts as checkmarks
-- Headers render as a severity-grouped triage list with one-line explanations
-- HTTP renders as status code headline + timing breakdown + server badge
-- WebSocket renders as upgrade result + protocol + close code
+Each verdict includes:
 
-No module dumps raw JSON. That is the entire point.
+- **Confidence:** the degree of agreement among the relevant diagnostic signals.
+- **Evidence:** human-readable explanations supporting the conclusion.
+- **Hypotheses:** machine-readable identifiers for the diagnostic conditions that were triggered.
 
-### Honest vantage disclosure
+The `unknown` verdict is intentional. Stack Doctor does not manufacture certainty when the available evidence does not support a reliable conclusion.
 
-The header shows the probe origin — `probe: 203.0.113.42 · local · 4m`. Every user knows where the diagnosis ran from. Not "from the cloud." From a specific IP and region.
+### Live diagnostic streaming
 
-### Hardened for deployment
+Results are delivered through Server-Sent Events (SSE), allowing the interface to update as individual probes finish rather than waiting for the entire diagnostic process.
 
-- **Rate limiting** — 10 checks per minute per IP, with `Retry-After` headers on rejection
-- **Custom request headers** — credentials used for the probe run only, never persisted, never logged, never emitted in SSE
-- **Input validation** — URLs, headers, and header values validated at the API boundary
-- **Security model documented** in `docs/security.md`
+The backend also supports replaying previously recorded diagnostic events when a client connects after a check has already started.
 
----
+### Visual diagnostic summaries
 
-## Architecture  POST /api/check → 202 { checkId }
-→ orchestrator starts (fire-and-forget)
-├── 4 probes in parallel: dns, http, tls, websocket
-├── headers (sequential — consumes http response)
-├── classifier (hypothesis weights → verdict + confidence)
-└── event bus → SQLite persistence
+Results are presented through dedicated visualizers instead of requiring users to interpret raw JSON.
 
-GET /api/stream/:checkId → Server-Sent Events
-├── replay DB events (for late-connecting clients)
-├── flush buffered live events (dedupe by replay key)
-└── continue streaming live until check_complete
-
-GET /api/probe-info → probe origin metadata (IP, region, uptime)
-
-text
-
-No external database. SQLite in WAL mode via `better-sqlite3`. No polling. No WebSockets for the streaming layer — this is one-way server → client, which is exactly what SSE is for.
+Each diagnostic module has a purpose-built presentation for its findings, including resolver comparisons, certificate information, response timing and security-header triage.
 
 ---
 
-## Stack
+## Getting started
 
-- **Runtime:** Node.js 24 LTS, TypeScript 7 (strict)
-- **Backend:** Express 5, `better-sqlite3@^12` in WAL mode, `ws@^8`, native `fetch`
-- **Frontend:** React 19, Vite 7, Tailwind CSS v4, Geist Sans + Geist Mono
-- **Real-time:** Server-Sent Events (native `EventSource`)
+You can run Stack Doctor locally using Node.js and npm.
 
----
+### Requirements
 
-## Development
+| Requirement | Version |
+|---|---|
+| Node.js | 24 LTS |
+| npm | Included with Node.js |
+| Git | Required to clone the repository |
 
-Requires Node.js 24 LTS (see `.nvmrc`). Two terminals.
+The repository includes an `.nvmrc` file specifying the Node.js version.
+
+### 1. Clone the repository
 
 ```bash
-# Terminal A — backend
+git clone https://github.com/bakeolam-beep/stack-doctor.git
+cd stack-doctor
+```
+
+### 2. Start the backend
+
+Open a terminal:
+
+```bash
 cd server
 npm install
 npm run dev
-# → stack-doctor server listening on :3000
+```
 
-# Terminal B — frontend
+The backend development server listens on port `3000`.
+
+### 3. Start the frontend
+
+Open a second terminal from the repository root:
+
+```bash
 cd web
 npm install
 npm run dev
-# → VITE ready, http://localhost:5173/
-Open http://localhost:5173/, paste a URL, press Enter.
+```
 
-Usage
-Diagnose a public endpoint
-bash
+Vite starts the frontend development server, normally at:
+
+```text
+http://localhost:5173
+```
+
+### 4. Open Stack Doctor
+
+Visit:
+
+**http://localhost:5173**
+
+You can now submit an endpoint and inspect its diagnostic results.
+
+Keep both development processes running while using the application.
+
+---
+
+## Using Stack Doctor
+
+### 1. Submit an endpoint
+
+Enter the URL of the public web endpoint you want to investigate.
+
+For example:
+
+```text
+https://api.example.com
+```
+
+### 2. Configure optional request headers
+
+For endpoints that require authentication, use the advanced options to provide custom request headers.
+
+Supported use cases include Bearer authentication and API-key-based access.
+
+Custom request headers are used for the diagnostic request and are not intended to be stored as persistent credentials. See the security documentation for the handling rules and limitations.
+
+### 3. Run the diagnostic
+
+Start the check and allow the diagnostic modules to execute.
+
+Results arrive progressively as the probes complete.
+
+### 4. Review the findings
+
+Inspect each diagnostic module and its evidence.
+
+Pay attention to:
+
+- DNS resolution and resolver agreement.
+- HTTP response status and timing.
+- TLS certificate validity.
+- Security-header findings.
+- WebSocket handshake results.
+- The final diagnostic verdict and its supporting evidence.
+
+### 5. Interpret the verdict
+
+Use the verdict as a starting point for investigation, not as a substitute for inspecting the underlying evidence.
+
+A healthy network-level result does not necessarily mean the application itself is functioning correctly.
+
+---
+
+## API usage
+
+The backend exposes an HTTP API for initiating checks and receiving their results.
+
+### Start a diagnostic check
+
+```bash
 curl -X POST http://localhost:3000/api/check \
   -H "Content-Type: application/json" \
-  -d '{"url":"https://api.stripe.com"}'
-Response: 202 { "checkId": "<uuid>" }
+  -d '{"url":"https://api.example.com"}'
+```
 
-Then stream results:
+A successful request returns an accepted response containing a `checkId`:
 
-bash
+```json
+{
+  "checkId": "<uuid>"
+}
+```
+
+Use the returned identifier to subscribe to the diagnostic event stream.
+
+### Stream diagnostic results
+
+```bash
 curl -N http://localhost:3000/api/stream/<checkId>
-Diagnose an auth-protected endpoint
-Add custom request headers to the POST body. They are used only by the HTTP probe, for the duration of one check, and are never persisted or logged.
+```
 
-bash
+The endpoint delivers diagnostic events using Server-Sent Events.
+
+### Diagnose an authenticated endpoint
+
+Custom request headers can be included in the check request:
+
+```bash
 curl -X POST http://localhost:3000/api/check \
   -H "Content-Type: application/json" \
   -d '{
-    "url":"https://api.stripe.com/v1/customers",
-    "headers": {"Authorization":"Bearer sk_test_..."}
+    "url": "https://api.example.com/resource",
+    "headers": {
+      "Authorization": "Bearer YOUR_TEST_TOKEN"
+    }
   }'
-See docs/security.md for the full security model.
+```
 
-Documentation
-docs/diagnostics-design.md — the diagnostic contract. Every signal captured, every threshold cited, every hypothesis documented.
+Use test credentials where possible. Do not place real credentials in shell history, shared terminals, screenshots or public examples.
 
-docs/frontend-design.md — the frontend design contract. Component inventory, interaction contracts, the hero moment choreography.
+---
 
-docs/security.md — the security model. What is accepted, blocked, redacted, and never persisted.
+## How it works
 
-docs/roadmap.md — the honest roadmap. Current limitations (single vantage point, WAF, VPN, application-layer) and the cost of closing each gap.
+Stack Doctor separates diagnostic execution, event delivery and result presentation.
 
-Known Limitations
-This tool is deliberately narrow. It answers the network-layer question "is it me or them?" It does not:
+### Diagnostic workflow
 
-Diagnose application-layer bugs (returns 500 because of your code — the tool says "5xx, upstream" and stops there)
+```mermaid
+flowchart TD
+    A[Endpoint submitted] --> B[POST /api/check]
+    B --> C[Diagnostic orchestrator]
 
-Reach URLs behind corporate VPNs (probe agent is not on that network)
+    C --> D[DNS probe]
+    C --> E[HTTP probe]
+    C --> F[TLS probe]
+    C --> G[WebSocket probe]
 
-Bypass Web Application Firewalls reliably (WAFs fingerprint clients; some block the probe)
+    E --> H[Security headers analysis]
 
-Provide multi-region vantage (all checks run from a single server)
+    D --> I[Hypothesis classifier]
+    F --> I
+    G --> I
+    H --> I
 
-Compare to historical baselines (each check is a point-in-time snapshot)
+    I --> J[Verdict and evidence]
+    J --> K[Event bus and SQLite persistence]
+    K --> L[SSE event stream]
+    L --> M[Frontend visualizers]
+```
 
-Alert or notify (deliberately not a monitoring tool)
+The DNS, HTTP, TLS and WebSocket probes execute in parallel. Security-header analysis follows the HTTP response because it uses the response headers collected by that probe.
 
-The docs/roadmap.md document specifies the cost — engineering time and infrastructure dollars — of closing each of these gaps. Sprint 2.75 ships what it ships. Sprint 3+ closes gaps in priority order.
+The backend persists diagnostic events using SQLite in WAL mode. The frontend receives events through the SSE stream.
 
-Repository Layout
-text
+### Main API endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/check` | Initiates a diagnostic check. |
+| `GET /api/stream/:checkId` | Streams diagnostic events for a check. |
+| `GET /api/probe-info` | Returns probe-origin metadata. |
+
+---
+
+## Technology
+
+### Backend
+
+- Node.js 24
+- TypeScript
+- Express 5
+- SQLite with `better-sqlite3`
+- WebSocket support through `ws`
+- Server-Sent Events for streaming
+
+### Frontend
+
+- React 19
+- TypeScript
+- Vite 8
+- Tailwind CSS 4
+- Geist Sans and Geist Mono
+
+### Data and communication
+
+- SQLite persistence in WAL mode.
+- Native `fetch` for HTTP requests.
+- Server-Sent Events for real-time result delivery.
+- A hypothesis-based diagnostic classification engine.
+
+---
+
+## Repository structure
+
+```text
 stack-doctor/
-├── server/          # Backend — probes, classifier, orchestrator, SSE, SQLite
-├── web/             # Frontend — React + Vite + Tailwind
-├── docs/            # Design contracts, security model, roadmap
-├── .nvmrc           # Node 24 LTS pin
+├── docs/
+│   ├── diagnostics-design.md
+│   ├── frontend-design.md
+│   ├── roadmap.md
+│   └── security.md
+│
+├── server/
+│   ├── data/
+│   └── src/
+│       ├── checks/
+│       ├── security/
+│       ├── types/
+│       ├── classifier.ts
+│       ├── db.ts
+│       ├── event-bus.ts
+│       ├── index.ts
+│       ├── orchestrator.ts
+│       └── probe-info.ts
+│
+├── web/
+│   ├── public/
+│   └── src/
+│       ├── components/
+│       ├── hooks/
+│       ├── types/
+│       ├── App.tsx
+│       ├── index.css
+│       └── main.tsx
+│
+├── .nvmrc
+├── LICENSE
 └── README.md
-Roadmap
-See docs/roadmap.md for:
+```
 
-Current known limitations and why each exists
+---
 
-Sprint 3 (public MVP — deployable, multi-region, shareable URLs)
+## Security considerations
 
-Sprint 4 (auth vault, extended history, CI integration)
+Stack Doctor performs network requests to user-supplied endpoints. This is an important part of its functionality and also creates operational security considerations.
 
-Sprint 5 (browser automation, in-VPC agents, synthetic transactions)
+The existing implementation includes:
 
-Infrastructure cost estimates per sprint
+- Request rate limiting.
+- URL and custom-header validation.
+- Restrictions on certain request headers.
+- Credential redaction.
+- Protection against custom request headers being persisted or emitted through diagnostic events.
 
-License
-All rights reserved. Copyright © 2026 Bakebeep.
+**Important deployment warning:** The current security model allows checks against private and internal network addresses and arbitrary target ports. This creates Server-Side Request Forgery (SSRF) and port-scanning risks when the service is exposed to untrusted users.
 
-This repository is made available publicly for portfolio and educational purposes. No license is granted for commercial redistribution, hosting, or reselling without explicit written permission from Bakebeep.
+Do not expose an unauthenticated instance to the public internet without an appropriate deployment security boundary. Review the security documentation before deploying the service.
 
-If you want to contribute, self-host, or build on top of Stack Doctor, contact Bakebeep directly.
+See [`docs/security.md`](docs/security.md).
 
-Stack Doctor is a product of Bakebeep.
+---
+
+## Known limitations
+
+Stack Doctor is designed to investigate network-level connectivity and endpoint behaviour. It is not a complete application observability or monitoring platform.
+
+Current limitations include:
+
+- **Single vantage point:** checks originate from the running diagnostic server.
+- **Private network access:** the probe cannot automatically join a user's corporate VPN.
+- **Web Application Firewalls:** some WAFs may block or alter diagnostic requests.
+- **Application-level diagnosis:** it cannot determine the internal cause of an application error.
+- **Historical analysis:** checks are point-in-time diagnostic runs, not a complete historical monitoring system.
+- **Continuous monitoring:** it does not currently provide scheduled checks or alerting.
+
+These limitations are part of the product's current scope and are documented further in the roadmap.
+
+---
+
+## Documentation
+
+For a deeper understanding of the product:
+
+| Document | Description |
+|---|---|
+| [Diagnostics Design](docs/diagnostics-design.md) | Diagnostic signals, probe behaviour, thresholds and classifier hypotheses. |
+| [Frontend Design](docs/frontend-design.md) | Interface structure, component inventory and interaction contracts. |
+| [Security](docs/security.md) | Request validation, credential handling, redaction and deployment considerations. |
+| [Roadmap](docs/roadmap.md) | Known limitations, planned capabilities and future development priorities. |
+
+---
+
+## License and ownership
+
+Copyright © 2026 BakeBeep. All rights reserved.
+
+Stack Doctor is proprietary software. This repository is publicly accessible for portfolio, demonstration and educational review purposes. Public availability does not grant permission to commercially redistribute, host, resell or create derivative commercial offerings from the software without prior written permission from BakeBeep.
+
+For licensing, partnership or other enquiries, contact BakeBeep directly.
+
+---
+
+<div align="center">
+
+**STACK DOCTOR**
+
+Network diagnostics, with evidence behind every conclusion.
+
+A product by **BakeBeep**
+
+*Building digital products people love to use.*
+
+</div>
