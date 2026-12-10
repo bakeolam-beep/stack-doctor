@@ -30,7 +30,7 @@ function findingIcon(finding: HeaderFinding): {
   return { icon: '✓', color: 'text-status-pass' };
 }
 
-export function HeadersVisualizer({ payload }: { payload: HeadersPayload }) {
+export function HeadersVisualizer({ payload, onSelectHeader }: { payload: HeadersPayload; onSelectHeader?: (header: string) => void }) {
   if (payload.findings.length === 0) {
     return (
       <div className="p-4 space-y-3">
@@ -79,10 +79,12 @@ export function HeadersVisualizer({ payload }: { payload: HeadersPayload }) {
       <div className="space-y-1.5">
         {sorted.map((finding, i) => {
           const { icon, color } = findingIcon(finding);
+          const isClickable = !finding.present; // Only missing headers have fixes
           return (
             <div
               key={i}
-              className="flex items-start gap-3 font-mono text-xs"
+              onClick={() => isClickable && onSelectHeader && onSelectHeader(finding.header)}
+              className={`flex items-start gap-3 font-mono text-xs ${isClickable ? 'cursor-pointer hover:bg-bg-hover p-1 -m-1 rounded' : ''}`}
             >
               <span className={`shrink-0 ${color} w-3 text-center`}>
                 {icon}

@@ -8,8 +8,11 @@ import { EmptyHero } from '@/components/EmptyHero';
 import { UrlInput } from '@/components/UrlInput';
 import { CheckCard } from '@/components/CheckCard';
 import { Footer } from '@/components/Footer';
+import { RemediationDrawer } from '@/components/RemediationDrawer';
+import { TerminalDrawer } from '@/components/TerminalDrawer';
 import { AdvancedOptions, rowsToHeaders, type HeaderRow } from '@/components/AdvancedOptions';
 import { VerdictBanner } from '@/components/VerdictBanner';
+import { ConnectionWaterfall } from '@/components/ConnectionWaterfall';
 
 const MODULES: ModuleName[] = ['dns', 'http', 'tls', 'headers', 'websocket'];
 
@@ -30,6 +33,7 @@ function findModuleEvent(
 
 export default function App() {
   const [url, setUrl] = useState('');
+  const [selectedHeader, setSelectedHeader] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [headerRows, setHeaderRows] = useState<HeaderRow[]>([]);
   const {
@@ -143,12 +147,19 @@ export default function App() {
               )}
             </div>
 
+            {verdict && (
+              <div className="mt-4">
+                <ConnectionWaterfall events={events} />
+              </div>
+            )}
+
             <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {MODULES.map((module) => (
                 <CheckCard
                   key={module}
                   module={module}
                   event={findModuleEvent(events, module)}
+                  onSelectHeader={setSelectedHeader}
                 />
               ))}
             </div>
@@ -173,6 +184,8 @@ export default function App() {
         )}
       </MainContent>
       <Footer />
+      <TerminalDrawer events={events} />
+      <RemediationDrawer headerName={selectedHeader} onClose={() => setSelectedHeader(null)} />
     </AppShell>
   );
 }

@@ -18,9 +18,11 @@ import { WebSocketVisualizer } from './visualizers/WebSocketVisualizer';
 export function PayloadPanel({
   module,
   payload,
+  onSelectHeader,
 }: {
   module: ModuleName;
   payload: Record<string, unknown>;
+  onSelectHeader?: (header: string) => void;
 }) {
   switch (module) {
     case 'dns':
@@ -31,7 +33,7 @@ export function PayloadPanel({
       return <TlsVisualizer payload={payload as unknown as TlsPayload} />;
     case 'headers':
       return (
-        <HeadersVisualizer payload={payload as unknown as HeadersPayload} />
+        <HeadersVisualizer payload={payload as unknown as HeadersPayload} onSelectHeader={onSelectHeader} />
       );
     case 'websocket':
       return (

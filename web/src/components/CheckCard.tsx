@@ -44,9 +44,11 @@ function deriveState(event: CheckEvent | null): CardState {
 export function CheckCard({
   module,
   event,
+  onSelectHeader,
 }: {
   module: ModuleName;
   event: CheckEvent | null;
+  onSelectHeader?: (header: string) => void;
 }) {
   const state = deriveState(event);
 
@@ -103,7 +105,7 @@ export function CheckCard({
           </div>
         )}
         {state.kind === 'settled' && (
-          <PayloadPanel module={module} payload={state.payload} />
+          <PayloadPanel module={module} payload={state.payload} onSelectHeader={onSelectHeader} />
         )}
         {state.kind === 'error' && (
           <div className="p-4 flex-1">
