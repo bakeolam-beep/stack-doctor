@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { runChecks } from './orchestrator.js';
 import { onCheckEvent } from './event-bus.js';
 import { getProbeInfo } from './probe-info.js';
+import { validateRequestHeaders } from './security/header-validation.js';
 import { getCheckForReplay, getResultsByCheckId } from './db.js';
 import type { CheckEvent } from './types/events.js';
 
@@ -35,7 +36,7 @@ app.get('/api/probe-info', async (_req, res) => {
 // returned checkId to open an SSE stream at /api/stream/:checkId.
 
 app.post('/api/check', (req, res) => {
-  const { url } = req.body ?? {};
+  const { url, headers: rawHeaders } = req.body ?? {};
 
   if (typeof url !== 'string' || url.trim() === '') {
     res.status(400).json({
@@ -65,12 +66,23 @@ app.post('/api/check', (req, res) => {
     return;
   }
 
+  const headerValidation = validateRequestHeaders(rawHeaders);
+  if (!headerValidation.ok) {
+    res.status(400).json({
+      error: 'invalid headers',
+      detail: headerValidation.reason,
+    });
+    return;
+  }
+
   const checkId = randomUUID();
   res.status(202).json({ checkId });
 
   // Fire-and-forget. The orchestrator's own try/catch/finally
   // guarantees check_complete is emitted even on unexpected failure.
-  void runChecks(checkId, url).catch((err) => {
+  // Note: requestHeaders NEVER appear in any log or SSE event. They
+  // are passed directly to the HTTP probe and discarded afterward.
+  void runChecks(checkId, url, headerValidation.headers).catch((err) => {
     console.error(`[orchestrator] unhandled rejection for ${checkId}:`, err);
   });
 });

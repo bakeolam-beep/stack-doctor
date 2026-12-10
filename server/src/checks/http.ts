@@ -27,7 +27,10 @@ const TTFB_WARN_MS = 3000;
 
 const USER_AGENT = 'stack-doctor/0.1';
 
-export async function runHttpCheck(url: string): Promise<HttpCheckResult> {
+export async function runHttpCheck(
+  url: string,
+  requestHeaders: Record<string, string> = {}
+): Promise<HttpCheckResult> {
   const started = Date.now();
   const redirectChain: RedirectHop[] = [];
 
@@ -40,7 +43,7 @@ export async function runHttpCheck(url: string): Promise<HttpCheckResult> {
       response = await fetch(currentUrl, {
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { 'user-agent': USER_AGENT },
+        headers: { 'user-agent': USER_AGENT, ...requestHeaders },
       });
     } catch (err) {
       return buildFailure({

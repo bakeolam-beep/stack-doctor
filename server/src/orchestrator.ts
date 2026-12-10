@@ -81,7 +81,11 @@ async function executeProbe(
   }
 }
 
-export async function runChecks(checkId: string, url: string): Promise<void> {
+export async function runChecks(
+  checkId: string,
+  url: string,
+  requestHeaders: Record<string, string> = {}
+): Promise<void> {
   try {
     const parsed = new URL(url);
     const hostname = parsed.hostname;
@@ -95,7 +99,7 @@ export async function runChecks(checkId: string, url: string): Promise<void> {
     // awaits and handles emission/persistence uniformly).
     const [dnsRes, httpRes, tlsRes, wsRes] = await Promise.all([
       executeProbe(checkId, 'dns', runDnsCheck(hostname)),
-      executeProbe(checkId, 'http', runHttpCheck(url)),
+      executeProbe(checkId, 'http', runHttpCheck(url, requestHeaders)),
       executeProbe(checkId, 'tls', runTlsCheck(hostname)),
       executeProbe(checkId, 'websocket', runWebSocketCheck(url)),
     ]);
