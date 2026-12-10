@@ -215,6 +215,8 @@ Header — left column: "STACK // DOCTOR" wordmark (sans, 14px, tracked out, pri
 
 MainContent — max-width 1200px, centered, horizontal padding 32px (24px on mobile)
 
+Footer — bottom of every page. Single line, centered, font-mono text-[10px] text-text-tertiary: Stack Doctor · Made by Bakebeep · © 2026 Bakebeep. Ambient system signature, not a marketing footer. No links, no social icons, no newsletter form.
+
 ### Empty state (Phase 16):
 
 EmptyHero — 48px sans heading ("What's broken?" or similar), input zone below, 96px margin-top from header

@@ -7,6 +7,7 @@ import { MainContent } from '@/components/MainContent';
 import { EmptyHero } from '@/components/EmptyHero';
 import { UrlInput } from '@/components/UrlInput';
 import { CheckCard } from '@/components/CheckCard';
+import { Footer } from '@/components/Footer';
 import { AdvancedOptions, rowsToHeaders, type HeaderRow } from '@/components/AdvancedOptions';
 import { VerdictBanner } from '@/components/VerdictBanner';
 
@@ -171,6 +172,7 @@ export default function App() {
           </div>
         )}
       </MainContent>
+      <Footer />
     </AppShell>
   );
 }

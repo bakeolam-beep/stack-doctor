@@ -1,6 +1,7 @@
 {
   "name": "stack-doctor-server",
   "version": "0.1.0",
+  "author": "Bakebeep",
   "private": true,
   "type": "module",
   "scripts": {
