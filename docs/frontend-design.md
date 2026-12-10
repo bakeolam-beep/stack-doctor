@@ -223,6 +223,8 @@ EmptyHero — 48px sans heading ("What's broken?" or similar), input zone below,
 
 UrlInput — mono, --bg-elevated background, --border-subtle default border, --border-strong on hover, --accent on focus (2px outline offset 2px). Placeholder https://api.example.com. Full width in idle state, compact 480px width in streaming.
 
+AdvancedOptions — collapsible panel below the URL input, visible only in `idle` state. Collapsed by default with text toggle "Advanced options" + chevron. Shows badge `<N> custom headers` when headers exist and panel is collapsed. Expanded state: header rows (`Header-Name` input | value input with per-row show/hide toggle | × remove button), "+ Add header" link, and security notice at the bottom. Header rows persist across `New check` (users should not re-paste their API key for every check). During `submitting`/`streaming`/`complete` the panel hides entirely (avoids clutter during active check) and a subtle line below the input reads `Sending N custom headers` for transparency about what was included in the run.
+
 SubmitButton — accent-colored text, borderless on idle, shows ⌘↵ mono hint beside label. Disabled when input empty. Spinner during submitting.
 
 UrlValidation — inline error below input, mono 12px, --status-warn color (amber, not red — red is for verdict outcomes)

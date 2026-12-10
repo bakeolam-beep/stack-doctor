@@ -32,7 +32,7 @@ export type UseCheckStreamResult = {
   hypotheses: string[];
   error: string | null;
   // Actions
-  start: (url: string) => Promise<void>;
+  start: (url: string, headers?: Record<string, string>) => Promise<void>;
   cancel: () => void;
 };
 
@@ -88,7 +88,10 @@ export function useCheckStream(): UseCheckStreamResult {
     setError(null);
   }, []);
 
-  const start = useCallback(async (url: string) => {
+  const start = useCallback(async (
+    url: string,
+    headers?: Record<string, string>
+  ) => {
     // Reset state from any previous run
     abortedRef.current = false;
     if (eventSourceRef.current) {
@@ -120,10 +123,14 @@ export function useCheckStream(): UseCheckStreamResult {
     // POST /api/check (proxied to backend by Vite — see vite.config.ts)
     let response: Response;
     try {
+      const body: { url: string; headers?: Record<string, string> } = { url };
+      if (headers && Object.keys(headers).length > 0) {
+        body.headers = headers;
+      }
       response = await fetch('/api/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify(body),
       });
     } catch {
       if (abortedRef.current || !mountedRef.current) return;

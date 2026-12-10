@@ -7,6 +7,7 @@ import { MainContent } from '@/components/MainContent';
 import { EmptyHero } from '@/components/EmptyHero';
 import { UrlInput } from '@/components/UrlInput';
 import { CheckCard } from '@/components/CheckCard';
+import { AdvancedOptions, rowsToHeaders, type HeaderRow } from '@/components/AdvancedOptions';
 import { VerdictBanner } from '@/components/VerdictBanner';
 
 const MODULES: ModuleName[] = ['dns', 'http', 'tls', 'headers', 'websocket'];
@@ -28,6 +29,8 @@ function findModuleEvent(
 
 export default function App() {
   const [url, setUrl] = useState('');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [headerRows, setHeaderRows] = useState<HeaderRow[]>([]);
   const {
     status,
     events,
@@ -65,7 +68,8 @@ export default function App() {
   const handleSubmit = () => {
     const trimmed = url.trim();
     if (!trimmed) return;
-    void start(trimmed);
+    const headers = rowsToHeaders(headerRows);
+    void start(trimmed, Object.keys(headers).length > 0 ? headers : undefined);
   };
 
   const handleNewCheck = () => {
@@ -90,11 +94,31 @@ export default function App() {
           />
         </div>
 
+        {isIdle && (
+          <AdvancedOptions
+            rows={headerRows}
+            onChange={setHeaderRows}
+            expanded={advancedOpen}
+            onToggleExpanded={() => setAdvancedOpen((v) => !v)}
+            disabled={false}
+          />
+        )}
+
         {isError && error && (
           <div className="mt-8 text-center">
             <p className="font-mono text-sm text-status-warn">{error}</p>
           </div>
         )}
+
+        {(isStreaming || isComplete) &&
+          Object.keys(rowsToHeaders(headerRows)).length > 0 && (
+            <div className="mt-4 text-center">
+              <p className="font-mono text-[10px] text-text-tertiary">
+                Sending {Object.keys(rowsToHeaders(headerRows)).length} custom header
+                {Object.keys(rowsToHeaders(headerRows)).length > 1 ? 's' : ''}
+              </p>
+            </div>
+          )}
 
         {(isStreaming || isComplete) && (
           <>
