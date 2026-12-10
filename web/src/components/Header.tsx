@@ -1,5 +1,6 @@
 import { StatusIndicator, type ConnectionState } from './StatusIndicator';
 import { useProbeInfo } from '@/hooks/useProbeInfo';
+import { Logo } from './Logo';
 
 function formatUptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -25,11 +26,12 @@ export function Header({
   return (
     <header className="h-14 flex items-center justify-between px-8 border-b border-border-subtle">
       <div className="flex flex-col gap-0.5">
-        <div className="flex items-baseline gap-3">
-          <span className="font-sans text-sm font-medium tracking-[0.15em] uppercase text-text-primary">
-            Stack // Doctor
+        <div className="flex items-center gap-3">
+          <Logo className="text-text-primary" />
+          <span className="font-sans text-sm font-medium tracking-[0.15em] uppercase text-text-primary mt-0.5">
+            Stack Doctor
           </span>
-          <span className="font-mono text-[10px] text-text-tertiary">
+          <span className="font-mono text-[10px] text-text-tertiary mt-0.5">
             v0.1.0
           </span>
         </div>

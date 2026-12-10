@@ -33,14 +33,12 @@ export function TerminalDrawer({ events }: { events: CheckEvent[] }) {
     }
   }, [events, isOpen]);
 
-  if (events.length === 0) return null;
-
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-30 flex flex-col items-end pointer-events-none">
+    <div className="fixed bottom-0 left-0 right-0 z-[100] flex flex-col items-end pointer-events-none">
       {/* Toggle Button */}
       <button
         onClick={() => setIsOpen((v) => !v)}
-        className="pointer-events-auto m-4 bg-bg-elevated border border-border-subtle rounded-md px-3 py-1.5 font-mono text-xs text-text-secondary hover:text-text-primary hover:border-border-strong transition-colors flex items-center gap-2 shadow-lg"
+        className="pointer-events-auto m-6 bg-bg-elevated border border-border-subtle rounded-md px-4 py-2 font-mono text-xs text-text-primary hover:text-white hover:border-border-strong transition-colors flex items-center gap-2 shadow-2xl"
       >
         <span className="text-status-pass">{'>_'}</span>
         {isOpen ? 'Hide Telemetry' : 'Show Telemetry'}
