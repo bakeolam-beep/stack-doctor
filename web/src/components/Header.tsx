@@ -45,7 +45,7 @@ export function Header({
           <button
             type="button"
             onClick={onNewCheck}
-            className="font-sans text-sm text-text-secondary hover:text-text-primary transition-colors duration-[120ms]"
+            className="font-sans text-sm text-text-secondary hover:text-text-primary transition-colors duration-120ms"
           >
             New check
           </button>
