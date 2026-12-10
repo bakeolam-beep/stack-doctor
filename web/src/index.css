@@ -11,10 +11,10 @@
 
 @theme {
   /* Neutrals — three luminance levels */
-  --color-bg-base: #0a0e14;
-  --color-bg-elevated: #121722;
+  --color-bg-base: #080B11;
+  --color-bg-elevated: #0E131F;
   --color-bg-hover: #1a2030;
-  --color-border-subtle: #1f2632;
+  --color-border-subtle: rgba(255, 255, 255, 0.06);
   --color-border-strong: #2a3341;
 
   /* Text */
@@ -26,14 +26,14 @@
   --color-accent: #7dd3fc;
 
   /* Status (per-probe) */
-  --color-status-pass: #4ade80;
-  --color-status-warn: #fbbf24;
-  --color-status-fail: #f87171;
+  --color-status-pass: #10B981;
+  --color-status-warn: #F59E0B;
+  --color-status-fail: #F43F5E;
 
   /* Verdict (semantically mapped from status colors) */
-  --color-verdict-healthy: #4ade80;
-  --color-verdict-config: #fbbf24;
-  --color-verdict-upstream: #f87171;
+  --color-verdict-healthy: #10B981;
+  --color-verdict-config: #F59E0B;
+  --color-verdict-upstream: #F43F5E;
   --color-verdict-unknown: #8b93a7;
 
   /* Fonts */

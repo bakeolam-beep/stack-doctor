@@ -143,7 +143,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="mt-4 border border-border-subtle rounded-lg overflow-hidden divide-y divide-border-subtle bg-bg-elevated">
+            <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {MODULES.map((module) => (
                 <CheckCard
                   key={module}

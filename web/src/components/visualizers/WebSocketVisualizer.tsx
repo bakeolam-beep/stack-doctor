@@ -9,7 +9,7 @@ import type { WebSocketPayload } from '@/types/payloads';
 export function WebSocketVisualizer({ payload }: { payload: WebSocketPayload }) {
   if (!payload.isWebSocketUrl) {
     return (
-      <div className="border-t border-border-subtle bg-bg-base px-4 py-3">
+      <div className="p-4 space-y-3">
         <p className="font-mono text-xs text-text-tertiary">
           Skipped — not a WebSocket URL (ws:// or wss://)
         </p>
@@ -19,7 +19,7 @@ export function WebSocketVisualizer({ payload }: { payload: WebSocketPayload }) 
 
   if (payload.handshakeSuccess) {
     return (
-      <div className="border-t border-border-subtle bg-bg-base px-4 py-3 space-y-2">
+      <div className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-4">
           <span className="font-mono text-xs text-status-pass">
             ✓ Handshake · 101 Switching Protocols
@@ -52,7 +52,7 @@ export function WebSocketVisualizer({ payload }: { payload: WebSocketPayload }) 
   if (payload.upgradeStatus !== null) {
     const ok = payload.upgradeStatus === 101;
     return (
-      <div className="border-t border-border-subtle bg-bg-base px-4 py-3 space-y-2">
+      <div className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-4">
           <span
             className={`font-mono text-xs ${ok ? 'text-status-pass' : 'text-status-fail'}`}
@@ -70,7 +70,7 @@ export function WebSocketVisualizer({ payload }: { payload: WebSocketPayload }) 
   }
 
   return (
-    <div className="border-t border-border-subtle bg-bg-base px-4 py-3 space-y-2">
+    <div className="p-4 space-y-3">
       <div className="font-mono text-xs text-status-fail">
         ✗ No upgrade response
       </div>

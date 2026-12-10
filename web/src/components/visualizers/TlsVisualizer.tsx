@@ -61,7 +61,7 @@ function ChainFact({
 export function TlsVisualizer({ payload }: { payload: TlsPayload }) {
   if (!payload.handshakeSuccess) {
     return (
-      <div className="border-t border-border-subtle bg-bg-base px-4 py-3 space-y-2">
+      <div className="p-4 space-y-3">
         <div className="font-mono text-xs text-status-fail">
           ✗ Handshake failed
         </div>
@@ -78,7 +78,7 @@ export function TlsVisualizer({ payload }: { payload: TlsPayload }) {
   const fill = expiryFillPercent(payload.certDaysRemaining);
 
   return (
-    <div className="border-t border-border-subtle bg-bg-base px-4 py-3 space-y-4">
+    <div className="p-4 space-y-3">
       <div className="flex items-center justify-between gap-4">
         <span className="font-mono text-xs text-status-pass">
           ✓ Handshake · {payload.protocolVersion ?? 'unknown protocol'}

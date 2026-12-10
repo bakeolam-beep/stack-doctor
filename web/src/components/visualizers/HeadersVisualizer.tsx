@@ -33,7 +33,7 @@ function findingIcon(finding: HeaderFinding): {
 export function HeadersVisualizer({ payload }: { payload: HeadersPayload }) {
   if (payload.findings.length === 0) {
     return (
-      <div className="border-t border-border-subtle bg-bg-base px-4 py-3">
+      <div className="p-4 space-y-3">
         <p className="font-mono text-xs text-status-warn">
           ⚠ {payload.note ?? 'no header findings recorded'}
         </p>
@@ -57,7 +57,7 @@ export function HeadersVisualizer({ payload }: { payload: HeadersPayload }) {
     payload.recommendedTotal > 0;
 
   return (
-    <div className="border-t border-border-subtle bg-bg-base px-4 py-3 space-y-3">
+    <div className="p-4 space-y-3">
       <div className="flex items-center gap-4 font-mono text-xs">
         <span
           className={
