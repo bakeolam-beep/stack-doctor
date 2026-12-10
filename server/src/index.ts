@@ -2,6 +2,7 @@ import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { runChecks } from './orchestrator.js';
 import { onCheckEvent } from './event-bus.js';
+import { getProbeInfo } from './probe-info.js';
 import { getCheckForReplay, getResultsByCheckId } from './db.js';
 import type { CheckEvent } from './types/events.js';
 
@@ -14,6 +15,18 @@ app.use(express.json());
 
 app.get('/healthz', (_req, res) => {
   res.json({ ok: true });
+});
+
+app.get('/api/probe-info', async (_req, res) => {
+  try {
+    const info = await getProbeInfo();
+    res.json(info);
+  } catch (err) {
+    res.status(500).json({
+      error: 'probe-info unavailable',
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
 });
 
 // --- POST /api/check ---

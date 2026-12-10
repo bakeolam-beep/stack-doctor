@@ -211,7 +211,7 @@ Components are introduced in the phase specified. Anything not in this list is o
 
 AppShell — full-height container, bg-base, optional ambient glow layer
 
-Header — left: "Stack Doctor" wordmark (sans, 14px, secondary color). Right: connection state indicator (dot + label: idle / connecting / streaming / complete / error).
+Header — left column: "STACK // DOCTOR" wordmark (sans, 14px, tracked out, primary color) with `v0.1.0` badge in small mono. Below the brand line: probe origin indicator in small mono (10px, tertiary color) showing `probe: <ip> · <region> · <uptime>`. Right: connection state indicator (dot + label: `idle` / `connecting` / `streaming` / `complete` / `error`) plus conditional `New check` button. **The probe origin indicator is the honest vantage disclosure — it tells every user that the diagnosis was performed from a specific place, not from an anonymous "cloud".** This addresses the roadmap's § "Known Limitations § 1. Single Vantage Point" at the UI level, even before multi-region support lands.
 
 MainContent — max-width 1200px, centered, horizontal padding 32px (24px on mobile)
 
