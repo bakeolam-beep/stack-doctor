@@ -4,6 +4,7 @@ import { runChecks } from './orchestrator.js';
 import { onCheckEvent } from './event-bus.js';
 import { getProbeInfo } from './probe-info.js';
 import { validateRequestHeaders } from './security/header-validation.js';
+import { rateLimit } from './security/rate-limit.js';
 import { getCheckForReplay, getResultsByCheckId } from './db.js';
 import type { CheckEvent } from './types/events.js';
 
@@ -35,7 +36,7 @@ app.get('/api/probe-info', async (_req, res) => {
 // asynchronously, and returns 202 immediately. The client uses the
 // returned checkId to open an SSE stream at /api/stream/:checkId.
 
-app.post('/api/check', (req, res) => {
+app.post('/api/check', rateLimit, (req, res) => {
   const { url, headers: rawHeaders } = req.body ?? {};
 
   if (typeof url !== 'string' || url.trim() === '') {
