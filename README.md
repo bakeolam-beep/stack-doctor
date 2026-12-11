@@ -9,6 +9,21 @@ Submit a URL, run a diagnostic check, and follow the evidence as results arrive.
 **A product by BakeBeep.**
 
 ---
+## Product Preview
+
+Stack Doctor brings network diagnostics into a single, evidence-driven workspace.
+
+### Diagnostic Workspace
+
+![Stack Doctor diagnostic workspace](docs/assets/stack-doctor-workspace.png)
+
+*Submit an endpoint and initiate a diagnostic investigation.*
+
+### Diagnostic Results
+
+![Stack Doctor diagnostic results](docs/assets/stack-doctor-diagnostic-results.png)
+
+*Inspect the diagnostic verdict, connection lifecycle, and individual probe findings across DNS, HTTP, TLS, security headers and WebSocket connectivity.*
 
 ## Overview
 
