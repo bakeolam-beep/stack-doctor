@@ -139,9 +139,14 @@ export function classify(input: ClassifierInput[]): ClassifierResult {
     evidence.push(
       `Config-side weight ${configWeightTotal.toFixed(2)} exceeds upstream-side weight ${upstreamWeightTotal.toFixed(2)}`
     );
+    // Scale confidence by total evidence weight. A single weak hypothesis
+    // (e.g., H_DNS_DISAGREE at 0.5) should not yield 100% confidence.
+    // If totalWeight is 0.5, max confidence is 50%. If totalWeight >= 1.0,
+    // confidence can reach 100%.
+    const confidenceScale = Math.min(1.0, totalWeight);
     return {
       verdict: 'config_issue',
-      confidence: configWeightTotal / totalWeight,
+      confidence: (configWeightTotal / totalWeight) * confidenceScale,
       evidence,
       hypotheses: allHypothesisIds,
     };
@@ -151,9 +156,10 @@ export function classify(input: ClassifierInput[]): ClassifierResult {
     evidence.push(
       `Upstream-side weight ${upstreamWeightTotal.toFixed(2)} exceeds config-side weight ${configWeightTotal.toFixed(2)}`
     );
+    const confidenceScale = Math.min(1.0, totalWeight);
     return {
       verdict: 'upstream_outage',
-      confidence: upstreamWeightTotal / totalWeight,
+      confidence: (upstreamWeightTotal / totalWeight) * confidenceScale,
       evidence,
       hypotheses: allHypothesisIds,
     };

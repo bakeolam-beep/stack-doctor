@@ -290,23 +290,37 @@ verdict is determined by which hypotheses fire.
 
 ### Confidence scoring
 
+Confidence is a product of two factors: **agreement** (how much the signals agree) and **volume** (how much total signal weight we captured).
+
+```text
 config_weight = sum of triggered config hypotheses' weights
 upstream_weight = sum of triggered upstream hypotheses' weights
-total = config_weight + upstream_weight
+total_weight = config_weight + upstream_weight
 
-if total == 0:
-verdict = healthy (or unknown if signals were missing)
-confidence = 1.0
+if total_weight == 0:
+    verdict = healthy (or unknown if signals were missing)
+    confidence = 1.0
 else:
-if config_weight > upstream_weight:
-verdict = config_issue
-confidence = config_weight / total
-elif upstream_weight > config_weight:
-verdict = upstream_outage
-confidence = upstream_weight / total
-else:
-verdict = unknown
-confidence = 0
+    # Agreement ratio (0.0 to 1.0)
+    agreement = max(config_weight, upstream_weight) / total_weight
+
+    # Volume scale (0.0 to 1.0). Requires total weight of at least 1.0
+    # to reach full confidence. A single weak signal (e.g., 0.5) caps
+    # confidence at 50%.
+    volume_scale = min(1.0, total_weight)
+
+    confidence = agreement * volume_scale
+
+    if config_weight > upstream_weight:
+        verdict = config_issue
+    elif upstream_weight > config_weight:
+        verdict = upstream_outage
+    else:
+        verdict = unknown
+        confidence = 0.0
+```
+
+**Why this matters:** A single `H_DNS_DISAGREE` (weight 0.5) means we found a small config issue and zero upstream issues. The agreement is 100%, but the volume of evidence is only 0.5. The final confidence is `1.0 * 0.5 = 50%`. This accurately reflects that we are sure it is a config issue, but we are not highly confident because the overall impact is likely minor.
 
 **Evidence array:** every triggered hypothesis contributes one string to
 `evidence[]` explaining the trigger. Example:
